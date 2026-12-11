@@ -159,7 +159,7 @@ export function HowItWorksSection() {
       className="relative bg-[#FEFEFE] pt-20 sm:pt-24 overflow-hidden"
     >
       {/* PART 1 & 2 Container on Crisp #FEFEFE White */}
-      <div className="mx-auto max-w-[1560px] px-6 sm:px-10 lg:px-16 pb-20">
+      <div className="mx-auto max-w-[1800px] px-5 sm:px-8 lg:px-10 xl:px-12 pb-20">
         <SectionHeader
           eyebrow="SOLUSI INTI SINTAS"
           align="center"
@@ -359,7 +359,7 @@ export function HowItWorksSection() {
 
       {/* PART 3: Mint-Sage Tinted Band (#EBF4EC) so Crisp #FEFEFE Phone & Map Dashboard Cards Stand Out */}
       <div className="bg-[#EBF4EC] border-y border-[#C4DEC9] py-20 sm:py-24">
-        <div className="mx-auto max-w-[1560px] px-6 sm:px-10 lg:px-16">
+        <div className="mx-auto max-w-[1800px] px-5 sm:px-8 lg:px-10 xl:px-12">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-10 items-center">
             {/* Left Column: SINTAS Sync Narrative (Clean Horizontal-Rule Kicker) */}
             <div className="lg:col-span-5">

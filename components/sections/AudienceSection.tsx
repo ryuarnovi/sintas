@@ -14,7 +14,7 @@ export function AudienceSection() {
       id="untuk-siapa"
       className="relative bg-[#014F2F] py-20 sm:py-24 text-[#FEFEFE]"
     >
-      <div className="mx-auto max-w-[1560px] px-6 sm:px-10 lg:px-16">
+      <div className="mx-auto max-w-[1800px] px-5 sm:px-8 lg:px-10 xl:px-12">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <SectionHeader
             eyebrow="EKOSISTEM PETANI & KONSUMEN GRADE A–D"

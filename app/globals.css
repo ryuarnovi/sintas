@@ -69,7 +69,7 @@ body {
   background-color: #FEFEFE;
   color: #072E1B;
   font-family: var(--font-sans);
-  overflow-x: hidden;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -146,4 +146,36 @@ body {
 
 .animate-page-enter {
   animation: page-enter 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* MapLibre anchored seller lot popup overrides */
+.sintas-lot-popup.maplibregl-popup {
+  z-index: 30;
+}
+
+.sintas-lot-popup .maplibregl-popup-content {
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 1rem;
+}
+
+.sintas-lot-popup.maplibregl-popup-anchor-left .maplibregl-popup-tip {
+  border-right-color: #C4DEC9;
+}
+
+.sintas-lot-popup.maplibregl-popup-anchor-right .maplibregl-popup-tip {
+  border-left-color: #C4DEC9;
+}
+
+.sintas-lot-popup.maplibregl-popup-anchor-top .maplibregl-popup-tip,
+.sintas-lot-popup.maplibregl-popup-anchor-top-left .maplibregl-popup-tip,
+.sintas-lot-popup.maplibregl-popup-anchor-top-right .maplibregl-popup-tip {
+  border-bottom-color: #014F2F;
+}
+
+.sintas-lot-popup.maplibregl-popup-anchor-bottom .maplibregl-popup-tip,
+.sintas-lot-popup.maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip,
+.sintas-lot-popup.maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip {
+  border-top-color: #C4DEC9;
 }

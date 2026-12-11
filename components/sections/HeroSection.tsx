@@ -94,7 +94,7 @@ export function HeroSection() {
       </div>
 
       {/* Main Content Container */}
-      <div className="relative z-10 mx-auto w-full max-w-[1560px] px-6 sm:px-10 lg:px-16 pt-28 pb-14 sm:pt-32 sm:pb-16 lg:pt-28 lg:pb-16">
+      <div className="relative z-10 mx-auto w-full max-w-[1800px] px-5 sm:px-8 lg:px-10 xl:px-12 pt-28 pb-14 sm:pt-32 sm:pb-16 lg:pt-28 lg:pb-16">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-end">
           {/* Left Column: Editorial Kicker, Headline, Copy, and CTAs */}
           <div className="lg:col-span-6 max-w-[660px] lg:pb-8">

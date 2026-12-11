@@ -29,8 +29,13 @@ export default function ErrorBoundary({
           Terjadi kendala saat menampilkan halaman
         </h1>
         <p className="mt-2.5 text-sm text-[#355242] leading-relaxed">
-          {error.message || "Silakan muat ulang halaman atau kembali ke beranda utama SINTAS."}
+          Silakan muat ulang halaman atau kembali ke beranda utama SINTAS.
         </p>
+        {error.digest ? (
+          <p className="mt-2 font-mono text-[11px] text-[#567564]">
+            Kode referensi: {error.digest}
+          </p>
+        ) : null}
         <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
           <Button
             onClick={reset}

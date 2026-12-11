@@ -1,5 +1,5 @@
 /**
- * @file Landing Page Entry - Server Component assembling the full-viewport Hero and high-contrast SINTAS sections (Navbar and Footer are provided by RootLayout).
+ * @file Landing Page Entry - Server Component assembling the full-viewport Hero and SINTAS marketing sections inside the (marketing) layout.
  */
 
 import { AudienceSection } from "@/components/sections/AudienceSection";

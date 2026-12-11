@@ -10,7 +10,7 @@ import { NAV_ITEMS } from "@/constants/nav";
 export function Footer() {
   return (
     <footer className="bg-[#072E1B] text-[#FEFEFE] border-t border-[#014F2F]">
-      <div className="mx-auto max-w-[1560px] px-6 sm:px-10 lg:px-16 py-10">
+      <div className="mx-auto max-w-[1800px] px-5 sm:px-8 lg:px-10 xl:px-12 py-10">
         {/* Single Compact Main Row */}
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-8 pb-8 border-b border-[#FEFEFE]/12">
           {/* Left: Official SINTAS Logo + Nirsisa Parent Brand */}

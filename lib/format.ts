@@ -33,6 +33,28 @@ export function formatHours(hours: number): string {
   return `${Math.round(hours)} jam`;
 }
 
+export function getCurrentWibDatetimeLocal(): string {
+  const wibNow = new Date(Date.now() + 7 * 60 * 60 * 1000);
+  return wibNow.toISOString().slice(0, 16);
+}
+
+const wibDateTimeFormatter = new Intl.DateTimeFormat("id-ID", {
+  timeZone: "Asia/Jakarta",
+  day: "numeric",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
+export function formatWibDateTime(isoString: string): string {
+  const parsed = new Date(isoString);
+  if (Number.isNaN(parsed.getTime())) {
+    return "-";
+  }
+  return `${wibDateTimeFormatter.format(parsed).replace(":", ".")} WIB`;
+}
+
 const GRADE_MULTIPLIERS: Readonly<Record<Grade, number>> = {
   A: 1.0,
   B: 0.74,

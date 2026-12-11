@@ -66,7 +66,7 @@ export function NavbarPill() {
           : "bg-gradient-to-b from-[#FEFEFE]/95 via-[#FEFEFE]/75 to-transparent py-4 sm:py-5"
       )}
     >
-      <div className="mx-auto max-w-[1560px] px-6 sm:px-10 lg:px-16">
+      <div className="mx-auto max-w-[1800px] px-5 sm:px-8 lg:px-10 xl:px-12">
         <nav
           aria-label="Navigasi Utama SINTAS"
           className="flex items-center justify-between gap-6"

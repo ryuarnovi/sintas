@@ -67,7 +67,7 @@ export function ProblemSection() {
       id="masalah"
       className="relative bg-[#FEFEFE] text-[#072E1B] py-20 sm:py-24 border-b border-[#C4DEC9]"
     >
-      <div className="mx-auto max-w-[1560px] px-6 sm:px-10 lg:px-16">
+      <div className="mx-auto max-w-[1800px] px-5 sm:px-8 lg:px-10 xl:px-12">
         {/* Top Editorial Header + Key Bappenas Numbers */}
         <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-end mb-12">
           <div className="lg:col-span-7">

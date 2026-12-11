@@ -30,8 +30,19 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
+# env & credentials
+.env
 .env*
+*.key
+*.p12
+*.pfx
+*credentials*.json
+*service-account*.json
+supabase/.temp/
+
+# internal docs & dummy seeders (exclude from production repo)
+/md/
+/scripts/seed-*.ts
 
 # vercel
 .vercel

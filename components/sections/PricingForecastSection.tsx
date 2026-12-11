@@ -111,7 +111,7 @@ export function PricingForecastSection() {
       id="harga"
       className="relative bg-[#EBF4EC] text-[#072E1B] py-20 sm:py-24 border-y border-[#C4DEC9]"
     >
-      <div className="mx-auto max-w-[1560px] px-6 sm:px-10 lg:px-16">
+      <div className="mx-auto max-w-[1800px] px-5 sm:px-8 lg:px-10 xl:px-12">
         {/* Header + Commodity Selector */}
         <div className="flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
           <SectionHeader

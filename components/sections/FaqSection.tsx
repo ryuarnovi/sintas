@@ -28,7 +28,7 @@ export function FaqSection() {
       id="faq"
       className="relative bg-[#EBF4EC] py-20 sm:py-24 text-[#072E1B] border-t border-[#C4DEC9]"
     >
-      <div className="mx-auto grid w-full max-w-[1560px] gap-12 px-6 sm:px-10 lg:grid-cols-12 lg:gap-12 lg:px-16">
+      <div className="mx-auto grid w-full max-w-[1800px] gap-12 px-5 sm:px-8 lg:grid-cols-12 lg:gap-12 lg:px-10 xl:px-12">
         <div className="lg:col-span-5">
           <div className="lg:sticky lg:top-28 space-y-8">
             <SectionHeader
