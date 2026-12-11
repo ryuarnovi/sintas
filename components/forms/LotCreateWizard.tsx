@@ -61,6 +61,23 @@ export interface LotCreateWizardProps {
   readonly defaultHarvestedAt: string;
 }
 
+const COMMODITY_ALIASES: Record<string, string> = { cabe: "cabai", kol: "kubis" };
+
+function matchCommodity(
+  list: readonly WizardCommodityOption[],
+  query: string,
+): WizardCommodityOption | undefined {
+  const raw = query.trim().toLowerCase();
+  if (!raw) return undefined;
+  const q = COMMODITY_ALIASES[raw] ?? raw;
+  const name = (c: WizardCommodityOption) => c.name.toLowerCase();
+  return (
+    list.find((c) => name(c) === q || c.slug === q) ??
+    list.find((c) => name(c).startsWith(q) || c.slug.startsWith(q)) ??
+    list.find((c) => name(c).includes(q))
+  );
+}
+
 function StorageConditionIcon({ condition }: { readonly condition: StorageCondition }) {
   if (condition === "cold_storage") {
     return <Snowflake size={17} aria-hidden="true" />;
@@ -82,10 +99,12 @@ export function LotCreateWizard({
 
   const [photo, setPhoto] = useState<ProcessedCapturePhoto | null>(null);
   const [commodityId, setCommodityId] = useState(commodities[0]?.id ?? "");
+  const [commodityQuery, setCommodityQuery] = useState(commodities[0]?.name ?? "");
   const [locationId, setLocationId] = useState(
     locations.find((loc) => loc.isPrimary)?.id ?? locations[0]?.id ?? "",
   );
   const [variety, setVariety] = useState("");
+  const [farmerNotes, setFarmerNotes] = useState("");
   const [weightKg, setWeightKg] = useState("50");
   const [harvestedAtLocal, setHarvestedAtLocal] = useState(defaultHarvestedAt);
   const [storageCondition, setStorageCondition] =
@@ -134,7 +153,7 @@ export function LotCreateWizard({
   function runGeminiGrading(targetLotId: string): void {
     setAiError(null);
     startTransition(async () => {
-      const gradeRes = await gradeLotWithGemini(targetLotId);
+      const gradeRes = await gradeLotWithGemini(targetLotId, farmerNotes);
       if (!gradeRes.ok) {
         setAiError(gradeRes.error.message);
         toast.error(gradeRes.error.message);
@@ -162,6 +181,10 @@ export function LotCreateWizard({
     event.preventDefault();
     if (!photo) {
       toast.error("Silakan potret panen menggunakan kamera terlebih dahulu.");
+      return;
+    }
+    if (!commodityId) {
+      toast.error("Komoditas belum dikenali. Ketik nama sayur dan pilih dari saran.");
       return;
     }
 
@@ -329,19 +352,43 @@ export function LotCreateWizard({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <FormField id="lot-commodity" label="Komoditas" required>
-                  <select
+                  <input
                     id="lot-commodity"
-                    value={commodityId}
+                    type="text"
+                    list="lot-commodity-options"
+                    required
+                    autoComplete="off"
                     disabled={isPending}
-                    onChange={(event) => setCommodityId(event.target.value)}
+                    value={commodityQuery}
+                    onChange={(event) => {
+                      setCommodityQuery(event.target.value);
+                      setCommodityId(matchCommodity(commodities, event.target.value)?.id ?? "");
+                    }}
+                    placeholder="Ketik: kol, cabai, tomat..."
+                    aria-invalid={commodityQuery.trim() !== "" && !commodityId}
                     className={FORM_INPUT_CLASS}
-                  >
+                  />
+                  <datalist id="lot-commodity-options">
                     {commodities.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.name}
-                      </option>
+                      <option key={item.id} value={item.name} />
                     ))}
-                  </select>
+                  </datalist>
+                  <p className="mt-1 text-[11px] text-[#567564]">
+                    {commodityId ? (
+                      <>
+                        Terdeteksi:{" "}
+                        <strong className="text-[#014F2F]">
+                          {commodities.find((item) => item.id === commodityId)?.name}
+                        </strong>
+                      </>
+                    ) : commodityQuery.trim() ? (
+                      <span className="text-red-700">
+                        Komoditas belum dikenali. Pilih dari saran yang muncul.
+                      </span>
+                    ) : (
+                      "Ketik nama sayur, lalu pilih dari saran."
+                    )}
+                  </p>
                 </FormField>
 
                 <FormField id="lot-variety" label="Varietas (opsional)">
@@ -352,6 +399,7 @@ export function LotCreateWizard({
                     value={variety}
                     onChange={(event) => setVariety(event.target.value)}
                     placeholder="Contoh: Servo F1 / TM 999"
+                    maxLength={80}
                     className={FORM_INPUT_CLASS}
                   />
                 </FormField>
@@ -471,6 +519,23 @@ export function LotCreateWizard({
                   })}
                 </div>
               </fieldset>
+
+              <FormField id="lot-notes" label="Ceritakan kondisi panen Anda (opsional)">
+                <textarea
+                  id="lot-notes"
+                  rows={3}
+                  maxLength={500}
+                  disabled={isPending}
+                  value={farmerNotes}
+                  onChange={(event) => setFarmerNotes(event.target.value)}
+                  placeholder="Contoh: dipetik pagi tadi, sebagian daun luar sedikit layu, ada 2 buah lecet saat diangkut."
+                  className={cn(FORM_INPUT_CLASS, "h-auto min-h-[84px] py-2 resize-y")}
+                />
+                <p className="mt-1 flex justify-between text-[11px] text-[#567564]">
+                  <span>Dibaca AI sebagai konteks tambahan; foto tetap jadi acuan utama.</span>
+                  <span className="font-mono tabular-nums">{farmerNotes.length}/500</span>
+                </p>
+              </FormField>
 
               <FormField
                 id="lot-location"

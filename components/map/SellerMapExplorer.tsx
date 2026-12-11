@@ -38,6 +38,8 @@ import { GRADE_ORDER, GRADES } from "@/constants/grades";
 import {
   DEFAULT_MAP_CENTER,
   DEFAULT_SEMARANG_VIEWPORT_BOUNDS,
+  INDONESIA_COORDINATE_BOUNDS,
+  MAP_REFRESH_INTERVAL_MS,
   MAP_REGENCY_OPTIONS,
   MAP_VIEWPORT_DEBOUNCE_MS,
 } from "@/constants/map";
@@ -149,6 +151,14 @@ export function SellerMapExplorer({
     requestLocationAsync,
   } = useGeolocation(initialUserCoords);
 
+  // Minta lokasi perangkat sekali saat peta dibuka agar peta terkunci ke area terdekat.
+  useEffect(() => {
+    if (!initialUserCoords) {
+      requestLocation();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const prefersReducedMotion = useReducedMotion();
   const [markers, setMarkers] =
     useState<readonly MapMarkerItem<SellerMarkerMeta>[]>(initialMarkers);
@@ -176,15 +186,41 @@ export function SellerMapExplorer({
   const hasSkippedInitialFetchRef = useRef(false);
   const latestRequestSeqRef = useRef(0);
 
+  // Lewati fetch selama viewport masih berada di dalam area yang sudah dimuat (termasuk saat zoom in/out
+  // atau geser di dalam wilayah pilihan). Jika benar-benar keluar, perluas area secara union (tidak mengecilkan
+  // cakupan sebelumnya) agar zoom in -> geser -> zoom out tidak memicu fetch berulang.
   const handleViewportChange = useCallback((nextBounds: MapViewportBounds) => {
-    setBounds((prev) =>
-      prev.minLng === nextBounds.minLng &&
-      prev.minLat === nextBounds.minLat &&
-      prev.maxLng === nextBounds.maxLng &&
-      prev.maxLat === nextBounds.maxLat
-        ? prev
-        : nextBounds,
-    );
+    setBounds((prev) => {
+      const eps = 0.0005;
+      const isInside =
+        nextBounds.minLng >= prev.minLng - eps &&
+        nextBounds.minLat >= prev.minLat - eps &&
+        nextBounds.maxLng <= prev.maxLng + eps &&
+        nextBounds.maxLat <= prev.maxLat + eps;
+      if (isInside) {
+        return prev;
+      }
+
+      const padLng = Math.max(0.15, (nextBounds.maxLng - nextBounds.minLng) / 2);
+      const padLat = Math.max(0.15, (nextBounds.maxLat - nextBounds.minLat) / 2);
+      const paddedMinLng = Math.max(INDONESIA_COORDINATE_BOUNDS.minLng, nextBounds.minLng - padLng);
+      const paddedMinLat = Math.max(INDONESIA_COORDINATE_BOUNDS.minLat, nextBounds.minLat - padLat);
+      const paddedMaxLng = Math.min(INDONESIA_COORDINATE_BOUNDS.maxLng, nextBounds.maxLng + padLng);
+      const paddedMaxLat = Math.min(INDONESIA_COORDINATE_BOUNDS.maxLat, nextBounds.maxLat + padLat);
+
+      const unionMinLng = Math.min(prev.minLng, paddedMinLng);
+      const unionMinLat = Math.min(prev.minLat, paddedMinLat);
+      const unionMaxLng = Math.max(prev.maxLng, paddedMaxLng);
+      const unionMaxLat = Math.max(prev.maxLat, paddedMaxLat);
+      const canMerge = unionMaxLng - unionMinLng <= 3 && unionMaxLat - unionMinLat <= 3;
+
+      return {
+        minLng: Number((canMerge ? unionMinLng : paddedMinLng).toFixed(5)),
+        minLat: Number((canMerge ? unionMinLat : paddedMinLat).toFixed(5)),
+        maxLng: Number((canMerge ? unionMaxLng : paddedMaxLng).toFixed(5)),
+        maxLat: Number((canMerge ? unionMaxLat : paddedMaxLat).toFixed(5)),
+      };
+    });
   }, []);
 
   const fetchMarkersDirectFromSupabase = useCallback(async () => {
@@ -237,6 +273,16 @@ export function SellerMapExplorer({
     }
 
     void fetchMarkersDirectFromSupabase();
+  }, [fetchMarkersDirectFromSupabase]);
+
+  // Segarkan titik penjual tiap 1 menit selama tab terlihat.
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void fetchMarkersDirectFromSupabase();
+      }
+    }, MAP_REFRESH_INTERVAL_MS);
+    return () => window.clearInterval(id);
   }, [fetchMarkersDirectFromSupabase]);
 
   const handleSelectFromList = useCallback(
@@ -359,6 +405,7 @@ export function SellerMapExplorer({
       setRegionFocusRequest((prev) => ({
         center: { lng: DEFAULT_MAP_CENTER.lng, lat: DEFAULT_MAP_CENTER.lat },
         zoom: DEFAULT_MAP_CENTER.zoom,
+        bounds: DEFAULT_SEMARANG_VIEWPORT_BOUNDS,
         nonce: (prev?.nonce ?? 0) + 1,
       }));
       return;
@@ -369,6 +416,7 @@ export function SellerMapExplorer({
       setRegionFocusRequest((prev) => ({
         center: preset.center,
         zoom: preset.zoom,
+        bounds: preset.bounds,
         nonce: (prev?.nonce ?? 0) + 1,
       }));
     }
@@ -609,6 +657,7 @@ export function SellerMapExplorer({
           regionFocusRequest={regionFocusRequest}
           hoveredMarkerId={hoveredMarkerId}
           userCoords={userCoords}
+          radiusKm={filter.radiusKm}
           onSelectMarker={setSelectedMarker}
           onViewportChange={handleViewportChange}
           renderSelectedPopup={(activeMarker) => (

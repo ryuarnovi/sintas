@@ -8,7 +8,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 
 import Map, { Marker, NavigationControl } from "react-map-gl/maplibre";
 import { SellerMarkerPin } from "@/components/map/SellerMarkerPin";
-import { OPENFREEMAP_POSITRON_STYLE } from "@/constants/map";
+import { MAP_STYLE_URL } from "@/constants/map";
 import { ensureMapLibreWorker } from "@/lib/maplibreWorker";
 import type { Grade } from "@/types/domain";
 import type { GeoCoordinates } from "@/types/map";
@@ -33,7 +33,7 @@ export default function SellerMiniMapInner({
         latitude: coordinates.lat,
         zoom: 13.5,
       }}
-      mapStyle={OPENFREEMAP_POSITRON_STYLE}
+      mapStyle={MAP_STYLE_URL}
       scrollZoom={false}
       style={{ width: "100%", height: "100%" }}
     >

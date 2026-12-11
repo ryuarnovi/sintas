@@ -77,8 +77,11 @@ function parseCommodityRubric(raw: Json): CommodityRubric {
   };
 }
 
+const FARMER_NOTES_MAX_LENGTH = 500;
+
 export async function gradeLotWithGemini(
   lotId: string,
+  farmerNotes: string | null = null,
 ): Promise<ActionResult<GradeLotActionOutput>> {
   const supabase = await createServerSupabaseClient();
   const {
@@ -117,7 +120,7 @@ export async function gradeLotWithGemini(
 
   const { data: lot } = await supabase
     .from("lots")
-    .select("id, farmer_id, commodity_id, location_id, harvested_at, storage_condition, status")
+    .select("id, farmer_id, commodity_id, location_id, harvested_at, storage_condition, status, variety")
     .eq("id", lotId)
     .eq("farmer_id", user.id)
     .single();
@@ -192,6 +195,11 @@ export async function gradeLotWithGemini(
       shelfLifeHoursByGrade: shelfLifeHours,
       hoursSinceHarvest,
       storageCondition: lot.storage_condition,
+      variety: lot.variety,
+      farmerNotes:
+        typeof farmerNotes === "string" && farmerNotes.trim().length > 0
+          ? farmerNotes.trim().slice(0, FARMER_NOTES_MAX_LENGTH)
+          : null,
     });
   } catch (error: unknown) {
     return {

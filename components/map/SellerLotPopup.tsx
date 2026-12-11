@@ -19,6 +19,7 @@ import {
 import { LotCard } from "@/components/common/LotCard";
 import { GradeBadge } from "@/components/ui/GradeBadge";
 import { GRADE_ORDER } from "@/constants/grades";
+import { MAP_REFRESH_INTERVAL_MS } from "@/constants/map";
 import { formatDistanceKm } from "@/lib/geo";
 import { fetchSellerLocationLots } from "@/lib/queries/mapMarkers";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
@@ -140,6 +141,16 @@ export function SellerLotPopup({
       controller.abort();
     };
   }, [marker.id, filter, reloadNonce]);
+
+  // Segarkan stok lot penjual yang sedang dibuka tiap 1 menit selama tab terlihat.
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        setReloadNonce((prev) => prev + 1);
+      }
+    }, MAP_REFRESH_INTERVAL_MS);
+    return () => window.clearInterval(id);
+  }, [marker.id]);
 
   const handleRetry = useCallback(() => {
     setLotsState((prev) => ({ status: "revalidating", lots: prev.lots }));

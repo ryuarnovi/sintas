@@ -34,6 +34,8 @@ export interface EvaluateHarvestPhotoInput {
   readonly shelfLifeHoursByGrade: Readonly<Record<Grade, number>>;
   readonly hoursSinceHarvest: number;
   readonly storageCondition: StorageCondition;
+  readonly variety?: string | null;
+  readonly farmerNotes?: string | null;
 }
 
 // Menurunkan grade satu tingkat bila keyakinan model di bawah ambang 70% untuk mencegah klaim mutu berlebih.
@@ -81,6 +83,8 @@ async function requestGeminiGradingPayload(
     rubric: input.rubric,
     hoursSinceHarvest: input.hoursSinceHarvest,
     storageCondition: input.storageCondition,
+    variety: input.variety,
+    farmerNotes: input.farmerNotes,
   });
 
   const response = await withTimeout(

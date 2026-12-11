@@ -24,9 +24,13 @@ import { GRADES } from "@/constants/grades";
 import {
   DEFAULT_MAP_CENTER,
   DEFAULT_SEMARANG_VIEWPORT_BOUNDS,
+  DEVICE_LOCK_HALF_SPAN_DEG,
+  INDONESIA_COORDINATE_BOUNDS,
+  RADIUS_LOCK_MARGIN,
+  DEVICE_FOCUS_ZOOM,
   MAP_CLUSTER_CONFIG,
   MAP_ZOOM_LIMITS,
-  OPENFREEMAP_POSITRON_STYLE,
+  MAP_STYLE_URL,
 } from "@/constants/map";
 import { formatRupiah } from "@/lib/format";
 import { ensureMapLibreWorker } from "@/lib/maplibreWorker";
@@ -46,6 +50,7 @@ export interface MapFocusRequest {
 export interface RegionFocusRequest {
   readonly center: GeoCoordinates;
   readonly zoom: number;
+  readonly bounds?: MapViewportBounds | null;
   readonly nonce: number;
 }
 
@@ -61,6 +66,7 @@ export interface HarvestMapInnerProps {
   readonly regionFocusRequest?: RegionFocusRequest | null;
   readonly hoveredMarkerId?: string | null;
   readonly userCoords?: GeoCoordinates | null;
+  readonly radiusKm?: number | null;
   readonly onSelectMarker: (marker: MapMarkerItem<SellerMarkerMeta> | null) => void;
   readonly onViewportChange?: (bounds: MapViewportBounds) => void;
 }
@@ -88,6 +94,42 @@ const ROUTE_CASING_LAYER_ID = "sintas-pickup-route-casing";
 const ROUTE_LINE_LAYER_ID = "sintas-pickup-route-line";
 
 ensureMapLibreWorker();
+
+type LngLatBoundsTuple = [number, number, number, number];
+
+function clampToIndonesiaBounds([minLng, minLat, maxLng, maxLat]: LngLatBoundsTuple): LngLatBoundsTuple {
+  return [
+    Math.max(INDONESIA_COORDINATE_BOUNDS.minLng, minLng),
+    Math.max(INDONESIA_COORDINATE_BOUNDS.minLat, minLat),
+    Math.min(INDONESIA_COORDINATE_BOUNDS.maxLng, maxLng),
+    Math.min(INDONESIA_COORDINATE_BOUNDS.maxLat, maxLat),
+  ];
+}
+
+function isPointInsideBounds(point: GeoCoordinates, bounds: MapViewportBounds): boolean {
+  return (
+    point.lng >= bounds.minLng &&
+    point.lng <= bounds.maxLng &&
+    point.lat >= bounds.minLat &&
+    point.lat <= bounds.maxLat
+  );
+}
+
+// Zoom terjauh agar viewport tidak pernah lebih besar daripada maxBounds (mencegah peta terpental saat zoom out).
+function computeCoverZoom(
+  [minLng, minLat, maxLng, maxLat]: LngLatBoundsTuple,
+  width: number,
+  height: number,
+): number {
+  const safeWidth = Math.max(240, width);
+  const safeHeight = Math.max(240, height);
+  const lngSpan = Math.max(0.01, maxLng - minLng);
+  const mercY = (lat: number) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
+  const mercSpan = Math.max(0.0001, mercY(maxLat) - mercY(minLat));
+  const zoomX = Math.log2((safeWidth * 360) / (512 * lngSpan));
+  const zoomY = Math.log2((safeHeight * 2 * Math.PI) / (512 * mercSpan));
+  return Math.min(MAP_ZOOM_LIMITS.max - 1, Math.max(MAP_ZOOM_LIMITS.min, zoomX, zoomY) + 0.12);
+}
 
 function resolveSidePopupAnchor(
   coords: GeoCoordinates,
@@ -127,6 +169,7 @@ export default function HarvestMapInner({
   regionFocusRequest = null,
   hoveredMarkerId = null,
   userCoords = null,
+  radiusKm = null,
   onSelectMarker,
   onViewportChange,
 }: HarvestMapInnerProps) {
@@ -152,8 +195,182 @@ export default function HarvestMapInner({
     mediaQuery.addEventListener("change", handleChange);
     return () => mediaQuery.removeEventListener("change", handleChange);
   }, []);
-  const lastHandledRegionNonceRef = useRef<number>(0);
   const lastFittedRouteIdRef = useRef<string | null>(null);
+  const [isMapLoaded, setIsMapLoaded] = useState<boolean>(false);
+  const [appliedMinZoom, setAppliedMinZoom] = useState<number>(MAP_ZOOM_LIMITS.min);
+  const isTransitioningLockRef = useRef<boolean>(false);
+
+  // Kunci area geser peta. Urutan: radius jarak dari lokasi perangkat (dropdown "Jarak"),
+  // batas wilayah kabupaten/kota yang dipilih, sekitar lokasi perangkat (jika di luar Semarang Raya),
+  // lalu koridor layanan default (Semarang Raya). Jika ada rute pickup aktif, kotak diperluas secukupnya.
+  const isRadiusLock = userCoords !== null && radiusKm !== null;
+  const hasExplicitRegion = regionFocusRequest?.bounds != null;
+  const lockCenter = isRadiusLock
+    ? userCoords
+    : hasExplicitRegion
+      ? regionFocusRequest.center
+      : (regionFocusRequest?.center ?? userCoords ?? DEFAULT_MAP_CENTER);
+
+  const maxBounds = useMemo<LngLatBoundsTuple>(() => {
+    let base: LngLatBoundsTuple;
+
+    if (isRadiusLock) {
+      // Margin 1.6x agar lingkaran radius tetap terlihat utuh pada sisi layar yang lebih pendek.
+      const halfLat = (radiusKm * RADIUS_LOCK_MARGIN) / 111;
+      const halfLng = halfLat / Math.cos((userCoords.lat * Math.PI) / 180);
+      base = clampToIndonesiaBounds([
+        userCoords.lng - halfLng,
+        userCoords.lat - halfLat,
+        userCoords.lng + halfLng,
+        userCoords.lat + halfLat,
+      ]);
+    } else if (regionFocusRequest?.bounds) {
+      const b = regionFocusRequest.bounds;
+      base = clampToIndonesiaBounds([b.minLng, b.minLat, b.maxLng, b.maxLat]);
+    } else if (
+      userCoords &&
+      !isPointInsideBounds(userCoords, DEFAULT_SEMARANG_VIEWPORT_BOUNDS)
+    ) {
+      base = clampToIndonesiaBounds([
+        userCoords.lng - DEVICE_LOCK_HALF_SPAN_DEG,
+        userCoords.lat - DEVICE_LOCK_HALF_SPAN_DEG,
+        userCoords.lng + DEVICE_LOCK_HALF_SPAN_DEG,
+        userCoords.lat + DEVICE_LOCK_HALF_SPAN_DEG,
+      ]);
+    } else {
+      base = [
+        DEFAULT_SEMARANG_VIEWPORT_BOUNDS.minLng,
+        DEFAULT_SEMARANG_VIEWPORT_BOUNDS.minLat,
+        DEFAULT_SEMARANG_VIEWPORT_BOUNDS.maxLng,
+        DEFAULT_SEMARANG_VIEWPORT_BOUNDS.maxLat,
+      ];
+    }
+
+    if (activeRoute && activeRoute.geometry.coordinates.length >= 2) {
+      let [minLng, minLat, maxLng, maxLat] = base;
+      for (const [lng, lat] of activeRoute.geometry.coordinates) {
+        if (lng - 0.04 < minLng) minLng = lng - 0.04;
+        if (lng + 0.04 > maxLng) maxLng = lng + 0.04;
+        if (lat - 0.04 < minLat) minLat = lat - 0.04;
+        if (lat + 0.04 > maxLat) maxLat = lat + 0.04;
+      }
+      return clampToIndonesiaBounds([minLng, minLat, maxLng, maxLat]);
+    }
+
+    return base;
+  }, [isRadiusLock, radiusKm, userCoords, regionFocusRequest, activeRoute]);
+
+  const maxBoundsKey = maxBounds.join(",");
+
+  const coverZoom = useCallback((): number => {
+    const container = mapRef.current?.getMap().getContainer();
+    const width = container?.clientWidth || canvasDimensions.width;
+    const height = container?.clientHeight || canvasDimensions.height;
+    return computeCoverZoom(maxBounds, width, height);
+  }, [maxBounds, canvasDimensions]);
+
+  // Pindah kunci tanpa "terpental": hentikan animasi sebelumnya, lepas kunci lama, animasikan kamera
+  // ke pusat kunci baru, pastikan kamera berada di dalam kotak, lalu kunci maxBounds + minZoom secara
+  // sinkron dengan prop React agar re-render tidak pernah mereset minZoom kembali ke 7.
+  const syncViewportMetricsRef = useRef<() => void>(() => {});
+  const lastLockNonceRef = useRef<number>(0);
+  const hasLockedOnUserRef = useRef<boolean>(false);
+  const regionNonce = regionFocusRequest?.nonce ?? 0;
+  useEffect(() => {
+    const map = mapRef.current?.getMap();
+    if (!isMapLoaded || !map) {
+      return;
+    }
+
+    const minZoom = coverZoom();
+    const isNewRegion = !isRadiusLock && regionNonce !== lastLockNonceRef.current && regionFocusRequest;
+    lastLockNonceRef.current = regionNonce;
+    const isFirstUserLock =
+      userCoords !== null && !hasLockedOnUserRef.current && !hasExplicitRegion;
+    if (userCoords) {
+      hasLockedOnUserRef.current = true;
+    }
+
+    const currentZoom = map.getZoom();
+    const targetZoom = isRadiusLock
+      ? minZoom
+      : isNewRegion
+        ? regionFocusRequest.zoom
+        : isFirstUserLock
+          ? Math.max(currentZoom, DEVICE_FOCUS_ZOOM)
+          : currentZoom;
+
+    let cancelled = false;
+    let applied = false;
+
+    const applyLock = () => {
+      if (cancelled || applied) {
+        return;
+      }
+      applied = true;
+      map.off("moveend", applyLock);
+
+      const [minLng, minLat, maxLng, maxLat] = maxBounds;
+      const currentCenter = map.getCenter();
+      const clampedLng = Math.min(maxLng, Math.max(minLng, currentCenter.lng));
+      const clampedLat = Math.min(maxLat, Math.max(minLat, currentCenter.lat));
+      const clampedZoom = Math.max(map.getZoom(), minZoom);
+
+      if (
+        clampedLng !== currentCenter.lng ||
+        clampedLat !== currentCenter.lat ||
+        clampedZoom !== map.getZoom()
+      ) {
+        map.jumpTo({
+          center: [clampedLng, clampedLat],
+          zoom: clampedZoom,
+        });
+      }
+
+      map.setMinZoom(minZoom);
+      map.setMaxBounds(maxBounds);
+      setAppliedMinZoom(minZoom);
+      setZoom(map.getZoom());
+      isTransitioningLockRef.current = false;
+      syncViewportMetricsRef.current();
+    };
+
+    isTransitioningLockRef.current = true;
+    map.stop();
+    map.setMaxBounds(null);
+    map.setMinZoom(MAP_ZOOM_LIMITS.min);
+    setAppliedMinZoom(MAP_ZOOM_LIMITS.min);
+    map.once("moveend", applyLock);
+    map.easeTo({
+      center: [lockCenter.lng, lockCenter.lat],
+      zoom: Math.max(targetZoom, minZoom),
+      duration: 550,
+    });
+    if (!map.isMoving()) {
+      applyLock();
+    }
+
+    return () => {
+      cancelled = true;
+      map.off("moveend", applyLock);
+    };
+    // Sengaja hanya bereaksi pada perubahan kotak kunci / permintaan wilayah baru / peta siap.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isMapLoaded, maxBoundsKey, regionNonce]);
+
+  // Ukuran kanvas berubah (resize/rotasi): perbarui batas zoom agar viewport tetap muat di kotak.
+  useEffect(() => {
+    const map = mapRef.current?.getMap();
+    if (!isMapLoaded || !map || isTransitioningLockRef.current) {
+      return;
+    }
+    const nextMinZoom = coverZoom();
+    map.setMinZoom(nextMinZoom);
+    setAppliedMinZoom(nextMinZoom);
+    if (map.getZoom() < nextMinZoom) {
+      map.setZoom(nextMinZoom);
+    }
+  }, [isMapLoaded, coverZoom]);
 
   useEffect(() => {
     if (!focusRequest || !mapRef.current) {
@@ -175,21 +392,6 @@ export default function HarvestMapInner({
       duration: 500,
     });
   }, [focusRequest, markers]);
-
-  useEffect(() => {
-    if (!regionFocusRequest || !mapRef.current) {
-      return;
-    }
-    if (lastHandledRegionNonceRef.current === regionFocusRequest.nonce) {
-      return;
-    }
-    lastHandledRegionNonceRef.current = regionFocusRequest.nonce;
-    mapRef.current.flyTo({
-      center: [regionFocusRequest.center.lng, regionFocusRequest.center.lat],
-      zoom: regionFocusRequest.zoom,
-      duration: 600,
-    });
-  }, [regionFocusRequest]);
 
   // Sesuaikan kamera peta (fitBounds) secara otomatis saat garis rute truk pickup baru terbentuk
   // agar titik petani, jalur jalan raya, dan alamat perangkat pengguna terlihat utuh.
@@ -291,8 +493,14 @@ export default function HarvestMapInner({
       maxLat: Number(bounds.getNorth().toFixed(5)),
     };
     setViewportBounds(nextBounds);
-    onViewportChange?.(nextBounds);
+    if (!isTransitioningLockRef.current) {
+      onViewportChange?.(nextBounds);
+    }
   }, [onViewportChange]);
+
+  useEffect(() => {
+    syncViewportMetricsRef.current = syncViewportMetrics;
+  }, [syncViewportMetrics]);
 
   function handleMoveEnd(event: ViewStateChangeEvent): void {
     setZoom(event.viewState.zoom);
@@ -355,16 +563,20 @@ export default function HarvestMapInner({
       initialViewState={{
         longitude: userCoords?.lng ?? DEFAULT_MAP_CENTER.lng,
         latitude: userCoords?.lat ?? DEFAULT_MAP_CENTER.lat,
-        zoom: DEFAULT_MAP_CENTER.zoom,
+        zoom: userCoords ? DEVICE_FOCUS_ZOOM : DEFAULT_MAP_CENTER.zoom,
       }}
-      minZoom={MAP_ZOOM_LIMITS.min}
+      minZoom={appliedMinZoom}
       maxZoom={MAP_ZOOM_LIMITS.max}
-      mapStyle={OPENFREEMAP_POSITRON_STYLE}
+      renderWorldCopies={false}
+      mapStyle={MAP_STYLE_URL}
       interactiveLayerIds={showClusterOnly ? [CLUSTER_CIRCLE_LAYER_ID] : []}
       onClick={handleMapClick}
       onMoveEnd={handleMoveEnd}
       onResize={syncViewportMetrics}
-      onLoad={syncViewportMetrics}
+      onLoad={() => {
+        setIsMapLoaded(true);
+        syncViewportMetrics();
+      }}
       style={{ width: "100%", height: "100%" }}
     >
       <NavigationControl position="top-right" showCompass={false} />
@@ -427,7 +639,7 @@ export default function HarvestMapInner({
             layout={{
               "text-field": "{point_count_abbreviated}",
               "text-size": 12,
-              "text-font": ["Open Sans Bold", "Arial Unicode MS Bold"],
+              "text-font": ["Noto Sans Bold"],
             }}
             paint={{
               "text-color": "#FEFEFE",
