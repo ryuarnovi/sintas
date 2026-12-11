@@ -217,18 +217,17 @@ export async function gradeLotWithGemini(
   const { result, rawPayload } = evaluated;
 
   if (result.status === "rejected_photo") {
-    await supabase.from("gradings").insert({
-      lot_id: lot.id,
-      photo_id: photoRes.data.id,
-      model_name: result.modelName,
-      rubric_version: result.rubricVersion,
-      is_valid_photo: false,
-      rejection_reason: result.rejectionReason,
-      confidence_pct: rawPayload.confidencePct,
-      reasons: [result.rejectionMessageId],
-      raw_response: rawPayload as unknown as Json,
-    });
+    // Foto ditolak = lot tidak boleh ada. Hapus file + draf (cascade ke lot_photos/gradings) via admin karena RLS tidak memberi izin DELETE ke petani.
+    const adminClient = createAdminSupabaseClient();
+    await adminClient.storage.from("lot-photos").remove([photoRes.data.storage_path]);
+    await adminClient
+      .from("lots")
+      .delete()
+      .eq("id", lot.id)
+      .eq("farmer_id", user.id)
+      .eq("status", "draft");
 
+    revalidatePath(APP_ROUTES.MY_LOTS);
     return {
       ok: true,
       data: {

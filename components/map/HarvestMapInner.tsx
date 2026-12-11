@@ -218,11 +218,15 @@ export default function HarvestMapInner({
       // Margin 1.6x agar lingkaran radius tetap terlihat utuh pada sisi layar yang lebih pendek.
       const halfLat = (radiusKm * RADIUS_LOCK_MARGIN) / 111;
       const halfLng = halfLat / Math.cos((userCoords.lat * Math.PI) / 180);
+      const rawMaxLat = userCoords.lat + halfLat;
+      const cappedMaxLat = isPointInsideBounds(userCoords, DEFAULT_SEMARANG_VIEWPORT_BOUNDS)
+        ? Math.min(rawMaxLat, DEFAULT_SEMARANG_VIEWPORT_BOUNDS.maxLat)
+        : rawMaxLat;
       base = clampToIndonesiaBounds([
         userCoords.lng - halfLng,
         userCoords.lat - halfLat,
         userCoords.lng + halfLng,
-        userCoords.lat + halfLat,
+        cappedMaxLat,
       ]);
     } else if (regionFocusRequest?.bounds) {
       const b = regionFocusRequest.bounds;

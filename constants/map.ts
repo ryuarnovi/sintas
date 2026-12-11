@@ -30,8 +30,8 @@ export const MAP_STYLE: StyleSpecification = {
 };
 
 export const DEFAULT_MAP_CENTER = {
-  lng: 110.4203,
-  lat: -7.0051,
+  lng: 110.38,
+  lat: -7.16,
   zoom: 11,
 } as const satisfies GeoCoordinates & { readonly zoom: number };
 
@@ -59,11 +59,12 @@ export const INDONESIA_COORDINATE_BOUNDS = {
   maxLat: 6,
 } as const satisfies MapViewportBounds;
 
+// Batas koridor daratan Semarang Raya (berhenti di garis pantai -6.91 agar tidak bisa geser ke Laut Jawa).
 export const DEFAULT_SEMARANG_VIEWPORT_BOUNDS = {
-  minLng: 109.85,
-  minLat: -7.52,
-  maxLng: 110.88,
-  maxLat: -6.68,
+  minLng: 110.05,
+  minLat: -7.48,
+  maxLng: 110.68,
+  maxLat: -6.91,
 } as const satisfies MapViewportBounds;
 
 export const MAP_RADIUS_KM_OPTIONS = [5, 10, 25, 50, 100] as const;
@@ -87,57 +88,57 @@ export interface RegencyViewportPreset {
 export const MAP_REGENCY_OPTIONS: readonly RegencyViewportPreset[] = [
   {
     label: "Kota Semarang",
-    center: { lng: 110.4203, lat: -6.9932 },
+    center: { lng: 110.4, lat: -7.02 },
     zoom: 12,
     bounds: {
-      minLng: 110.22,
-      minLat: -7.15,
-      maxLng: 110.55,
-      maxLat: -6.9,
+      minLng: 110.24,
+      minLat: -7.14,
+      maxLng: 110.54,
+      maxLat: -6.93,
     },
   },
   {
     label: "Kab. Semarang",
-    center: { lng: 110.3917, lat: -7.2072 },
-    zoom: 11.4,
+    center: { lng: 110.42, lat: -7.24 },
+    zoom: 11.5,
     bounds: {
-      minLng: 110.18,
-      minLat: -7.52,
-      maxLng: 110.68,
-      maxLat: -7.05,
+      minLng: 110.24,
+      minLat: -7.48,
+      maxLng: 110.64,
+      maxLat: -7.08,
     },
   },
   {
     label: "Kab. Kendal",
-    center: { lng: 110.2038, lat: -6.9765 },
-    zoom: 11.5,
+    center: { lng: 110.22, lat: -7.05 },
+    zoom: 11.8,
     bounds: {
-      minLng: 109.85,
-      minLat: -7.26,
+      minLng: 110.05,
+      minLat: -7.22,
       maxLng: 110.36,
-      maxLat: -6.83,
+      maxLat: -6.92,
     },
   },
   {
     label: "Kab. Demak",
-    center: { lng: 110.6382, lat: -6.8946 },
-    zoom: 11.5,
+    center: { lng: 110.53, lat: -7.0 },
+    zoom: 12,
     bounds: {
-      minLng: 110.42,
-      minLat: -7.16,
-      maxLng: 110.88,
-      maxLat: -6.68,
+      minLng: 110.44,
+      minLat: -7.1,
+      maxLng: 110.68,
+      maxLat: -6.9,
     },
   },
   {
     label: "Kota Salatiga",
-    center: { lng: 110.4998, lat: -7.3305 },
+    center: { lng: 110.5, lat: -7.33 },
     zoom: 12.5,
     bounds: {
-      minLng: 110.38,
-      minLat: -7.43,
-      maxLng: 110.62,
-      maxLat: -7.23,
+      minLng: 110.42,
+      minLat: -7.4,
+      maxLng: 110.58,
+      maxLat: -7.26,
     },
   },
 ] as const;

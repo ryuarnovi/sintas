@@ -172,7 +172,8 @@ export function LotCreateWizard({
         toast.success("Penilaian AI Gemini selesai!");
       } else {
         setEstimatedNextGradeAt(null);
-        toast.error("Foto ditolak AI. Silakan potret ulang.");
+        setDraftLotId(null); // draf sudah dihapus server, tidak masuk Lot Saya
+        toast.error("Foto ditolak AI dan tidak disimpan. Silakan potret ulang.");
       }
     });
   }
