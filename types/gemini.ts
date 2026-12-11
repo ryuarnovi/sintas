@@ -27,6 +27,8 @@ export interface GeminiVisualIndicator {
 
 export interface GeminiGradingPayload {
   readonly isValidPhoto: boolean;
+  readonly isFreshVegetable: boolean;
+  readonly matchesSelectedCommodity: boolean;
   readonly rejectionReason: GeminiRejectionReason | null;
   readonly rejectionMessageId: string | null;
   readonly detectedCommodity: string;

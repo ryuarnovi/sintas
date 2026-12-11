@@ -16,6 +16,14 @@ export const GEMINI_GRADING_RESPONSE_SCHEMA: Schema = {
       type: Type.BOOLEAN,
       description: "true jika foto jelas, pencahayaan cukup, dan menampilkan komoditas yang dipilih secara langsung.",
     },
+    isFreshVegetable: {
+      type: Type.BOOLEAN,
+      description: "true HANYA jika objek utama foto adalah sayuran mentah asli. false untuk buah, manusia, hewan, benda, makanan olahan, ilustrasi, atau foto layar.",
+    },
+    matchesSelectedCommodity: {
+      type: Type.BOOLEAN,
+      description: "true HANYA jika sayuran pada foto adalah komoditas yang dipilih petani.",
+    },
     rejectionReason: {
       type: Type.STRING,
       nullable: true,
@@ -73,6 +81,8 @@ export const GEMINI_GRADING_RESPONSE_SCHEMA: Schema = {
   },
   required: [
     "isValidPhoto",
+    "isFreshVegetable",
+    "matchesSelectedCommodity",
     "rejectionReason",
     "rejectionMessageId",
     "detectedCommodity",
@@ -86,6 +96,8 @@ export const GEMINI_GRADING_RESPONSE_SCHEMA: Schema = {
 
 export const geminiGradingPayloadSchema: z.ZodType<GeminiGradingPayload> = z.object({
   isValidPhoto: z.boolean(),
+  isFreshVegetable: z.boolean(),
+  matchesSelectedCommodity: z.boolean(),
   rejectionReason: z
     .enum(["blurry", "too_dark", "wrong_commodity", "suspected_screen_photo", "other"])
     .nullable(),

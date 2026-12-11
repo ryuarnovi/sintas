@@ -5,29 +5,24 @@
 import type { StyleSpecification } from "maplibre-gl";
 import type { GeoCoordinates, LotMapFilter, MapViewportBounds } from "@/types/map";
 
-// shortcut: raster tiles via public CartoDB CDN (ringan tanpa decode vector PBF/shader berat); upgrade ke PMTiles/provider berbayar jika trafik tinggi.
+// shortcut: raster tiles via public OpenStreetMap tile server (gratis tanpa API key, ringan tanpa decode vector PBF); upgrade ke PMTiles/provider berbayar jika trafik produksi tinggi.
 export const MAP_STYLE: StyleSpecification = {
   version: 8,
   glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
   sources: {
-    "carto-voyager": {
+    "osm-raster": {
       type: "raster",
-      tiles: [
-        "https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png",
-        "https://b.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png",
-        "https://c.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png",
-        "https://d.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png",
-      ],
+      tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
       tileSize: 256,
       maxzoom: 19,
-      attribution: "&copy; OpenStreetMap &copy; CARTO",
+      attribution: "&copy; OpenStreetMap contributors",
     },
   },
   layers: [
     {
-      id: "carto-voyager-layer",
+      id: "osm-raster-layer",
       type: "raster",
-      source: "carto-voyager",
+      source: "osm-raster",
       minzoom: 0,
       maxzoom: 20,
     },

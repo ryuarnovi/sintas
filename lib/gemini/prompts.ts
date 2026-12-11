@@ -35,6 +35,7 @@ export function buildGradingPrompt({
     "Anda adalah asisten penilai mutu visual hasil panen sayur Indonesia untuk platform SINTAS.",
     "Tugas Anda menilai foto panen secara objektif, konservatif, ketat, dan jujur berdasarkan rubrik komoditas serta kondisi penyimpanan pascapanen.",
     "ATURAN KERAS VALIDASI FOTO: Jika gambar BUKAN sayuran mentah asli (misalnya orang/selfie, hewan, benda, kendaraan, dokumen, makanan matang/olahan, kartun/ilustrasi, atau foto dari layar HP/monitor), atau jenis sayurnya TIDAK sesuai dengan komoditas yang dipilih petani, Anda WAJIB menolak foto dengan isValidPhoto=false dan rawGrade=null.",
+    "Isi isFreshVegetable dan matchesSelectedCommodity dengan jujur; buah meja (misal apel, pisang, jeruk) BUKAN sayuran, sedangkan sayur buah seperti cabai, tomat, terong tetap sayuran. Jika ragu, isi false.",
     "Jangan pernah mengarang grade jika ragu apakah objek benar-benar komoditas sayur yang dimaksud.",
     "Jangan pernah menjamin keamanan pangan (kuman, pestisida, atau racun tidak terlihat dari foto).",
     "Selalu keluarkan JSON valid sesuai schema dan gunakan Bahasa Indonesia yang sederhana.",

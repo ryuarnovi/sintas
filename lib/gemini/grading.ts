@@ -205,15 +205,24 @@ export async function evaluateHarvestPhotoWithGemini(
     try {
       const payload = await requestGeminiGradingPayload(input, modelName);
 
-      if (!payload.isValidPhoto || payload.rawGrade === null) {
+      // Server tidak mempercayai isValidPhoto saja: bukan sayur / beda komoditas selalu ditolak.
+      const notVegetable = !payload.isFreshVegetable;
+      const wrongCommodity = notVegetable || !payload.matchesSelectedCommodity;
+
+      if (wrongCommodity || !payload.isValidPhoto || payload.rawGrade === null) {
         return {
           rawPayload: payload,
           result: {
             status: "rejected_photo",
-            rejectionReason: payload.rejectionReason ?? "other",
-            rejectionMessageId:
-              payload.rejectionMessageId ??
-              "Foto kurang jelas atau tidak sesuai komoditas. Silakan potret ulang di tempat yang terang.",
+            rejectionReason: wrongCommodity
+              ? "wrong_commodity"
+              : (payload.rejectionReason ?? "other"),
+            rejectionMessageId: notVegetable
+              ? `Foto ditolak: yang terdeteksi "${payload.detectedCommodity}", bukan sayuran. Unggah foto ${input.commodityName} asli.`
+              : wrongCommodity
+                ? `Foto ditolak: yang terdeteksi "${payload.detectedCommodity}", bukan ${input.commodityName}. Unggah foto komoditas yang sesuai.`
+                : (payload.rejectionMessageId ??
+                  "Foto kurang jelas atau tidak sesuai komoditas. Silakan potret ulang di tempat yang terang."),
             detectedCommodity: payload.detectedCommodity,
             modelName,
             rubricVersion: input.rubric.version,
