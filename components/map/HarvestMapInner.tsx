@@ -30,7 +30,7 @@ import {
   DEVICE_FOCUS_ZOOM,
   MAP_CLUSTER_CONFIG,
   MAP_ZOOM_LIMITS,
-  MAP_STYLE_URL,
+  MAP_STYLE,
 } from "@/constants/map";
 import { formatRupiah } from "@/lib/format";
 import { ensureMapLibreWorker } from "@/lib/maplibreWorker";
@@ -335,6 +335,28 @@ export default function HarvestMapInner({
       syncViewportMetricsRef.current();
     };
 
+    const needsCameraMove =
+      isRadiusLock ||
+      Boolean(isNewRegion) ||
+      isFirstUserLock ||
+      currentZoom < minZoom ||
+      !isPointInsideBounds(
+        { lng: map.getCenter().lng, lat: map.getCenter().lat },
+        {
+          minLng: maxBounds[0],
+          minLat: maxBounds[1],
+          maxLng: maxBounds[2],
+          maxLat: maxBounds[3],
+        },
+      );
+
+    if (!needsCameraMove) {
+      applyLock();
+      return () => {
+        cancelled = true;
+      };
+    }
+
     isTransitioningLockRef.current = true;
     map.stop();
     map.setMaxBounds(null);
@@ -344,7 +366,7 @@ export default function HarvestMapInner({
     map.easeTo({
       center: [lockCenter.lng, lockCenter.lat],
       zoom: Math.max(targetZoom, minZoom),
-      duration: 550,
+      duration: 450,
     });
     if (!map.isMoving()) {
       applyLock();
@@ -568,7 +590,12 @@ export default function HarvestMapInner({
       minZoom={appliedMinZoom}
       maxZoom={MAP_ZOOM_LIMITS.max}
       renderWorldCopies={false}
-      mapStyle={MAP_STYLE_URL}
+      dragRotate={false}
+      pitchWithRotate={false}
+      touchPitch={false}
+      fadeDuration={0}
+      maxTileCacheSize={64}
+      mapStyle={MAP_STYLE}
       interactiveLayerIds={showClusterOnly ? [CLUSTER_CIRCLE_LAYER_ID] : []}
       onClick={handleMapClick}
       onMoveEnd={handleMoveEnd}

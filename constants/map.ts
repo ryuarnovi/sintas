@@ -2,10 +2,37 @@
  * @file Map & Geospatial Constants - Default Semarang viewport, OpenFreeMap basemap style, clustering config, Indonesia bounds, and default map filters.
  */
 
+import type { StyleSpecification } from "maplibre-gl";
 import type { GeoCoordinates, LotMapFilter, MapViewportBounds } from "@/types/map";
 
-export const MAP_STYLE_URL =
-  "https://tiles.openfreemap.org/styles/positron" as const;
+// shortcut: raster tiles via public CartoDB CDN (ringan tanpa decode vector PBF/shader berat); upgrade ke PMTiles/provider berbayar jika trafik tinggi.
+export const MAP_STYLE: StyleSpecification = {
+  version: 8,
+  glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
+  sources: {
+    "carto-voyager": {
+      type: "raster",
+      tiles: [
+        "https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png",
+        "https://b.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png",
+        "https://c.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png",
+        "https://d.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png",
+      ],
+      tileSize: 256,
+      maxzoom: 19,
+      attribution: "&copy; OpenStreetMap &copy; CARTO",
+    },
+  },
+  layers: [
+    {
+      id: "carto-voyager-layer",
+      type: "raster",
+      source: "carto-voyager",
+      minzoom: 0,
+      maxzoom: 20,
+    },
+  ],
+};
 
 export const DEFAULT_MAP_CENTER = {
   lng: 110.4203,

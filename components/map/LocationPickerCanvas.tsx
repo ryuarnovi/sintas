@@ -17,7 +17,7 @@ import {
   DEFAULT_MAP_CENTER,
   INDONESIA_COORDINATE_BOUNDS,
   MAP_ZOOM_LIMITS,
-  MAP_STYLE_URL,
+  MAP_STYLE,
 } from "@/constants/map";
 import { ensureMapLibreWorker } from "@/lib/maplibreWorker";
 import type { GeoCoordinates } from "@/types/map";
@@ -63,7 +63,11 @@ export default function LocationPickerCanvas({
         INDONESIA_COORDINATE_BOUNDS.maxLat,
       ]}
       renderWorldCopies={false}
-      mapStyle={MAP_STYLE_URL}
+      dragRotate={false}
+      pitchWithRotate={false}
+      touchPitch={false}
+      fadeDuration={0}
+      mapStyle={MAP_STYLE}
       onClick={handleMapClick}
       style={{ width: "100%", height: "100%" }}
     >

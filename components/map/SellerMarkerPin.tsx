@@ -4,6 +4,7 @@
 
 "use client";
 
+import { memo } from "react";
 import { Sprout } from "lucide-react";
 import { GRADES } from "@/constants/grades";
 import { cn } from "@/lib/utils";
@@ -20,7 +21,7 @@ export interface SellerMarkerPinProps {
   readonly onHoverChange?: (hovered: boolean) => void;
 }
 
-export function SellerMarkerPin({
+export const SellerMarkerPin = memo(function SellerMarkerPin({
   grade,
   activeLotCount,
   hasFreshLot = false,
@@ -54,8 +55,7 @@ export function SellerMarkerPin({
       {hasFreshLot ? (
         <span
           aria-hidden="true"
-          className="absolute inset-0 rounded-full animate-ping opacity-35 pointer-events-none"
-          style={{ backgroundColor: gradeMeta.hexColor }}
+          className="absolute -bottom-0.5 -left-0.5 z-20 size-2.5 rounded-full border border-white bg-[#65AF3E] pointer-events-none"
         />
       ) : null}
 
@@ -68,4 +68,4 @@ export function SellerMarkerPin({
       ) : null}
     </button>
   );
-}
+});
