@@ -38,6 +38,7 @@ import { GRADE_ORDER, GRADES } from "@/constants/grades";
 import {
   DEFAULT_MAP_CENTER,
   DEFAULT_SEMARANG_VIEWPORT_BOUNDS,
+  DEVICE_FOCUS_ZOOM,
   INDONESIA_COORDINATE_BOUNDS,
   MAP_REFRESH_INTERVAL_MS,
   MAP_REGENCY_OPTIONS,
@@ -397,6 +398,22 @@ export function SellerMapExplorer({
     [requestLocationAsync],
   );
 
+  const handleRequestLocationAndFocus = useCallback(() => {
+    void requestLocationAsync()
+      .then((coords) => {
+        setSelectedRegency(null);
+        setRegionFocusRequest((prev) => ({
+          center: coords,
+          zoom: DEVICE_FOCUS_ZOOM,
+          bounds: null,
+          nonce: (prev?.nonce ?? 0) + 1,
+        }));
+      })
+      .catch(() => {
+        // Status dan errorMessage sudah diperbarui di useGeolocation.
+      });
+  }, [requestLocationAsync]);
+
   const handleSelectRegency = useCallback((regency: string | null) => {
     setSelectedRegency(regency);
     setSelectedMarker(null);
@@ -583,7 +600,7 @@ export function SellerMapExplorer({
               selectedRegency={selectedRegency}
               hasUserLocation={userCoords !== null}
               isLocating={geoStatus === "locating"}
-              onRequestLocation={requestLocation}
+              onRequestLocation={handleRequestLocationAndFocus}
               onChangeFarmerQuery={setFarmerQuery}
               onSelectRegency={handleSelectRegency}
               onToggleCommodity={toggleCommodity}

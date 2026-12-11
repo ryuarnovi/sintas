@@ -306,12 +306,17 @@ export default function HarvestMapInner({
 
     let cancelled = false;
     let applied = false;
+    let fallbackTimer: number | null = null;
 
     const applyLock = () => {
       if (cancelled || applied) {
         return;
       }
       applied = true;
+      if (fallbackTimer !== null) {
+        window.clearTimeout(fallbackTimer);
+        fallbackTimer = null;
+      }
       map.off("moveend", applyLock);
 
       const [minLng, minLat, maxLng, maxLat] = maxBounds;
@@ -367,6 +372,7 @@ export default function HarvestMapInner({
     map.setMinZoom(MAP_ZOOM_LIMITS.min);
     setAppliedMinZoom(MAP_ZOOM_LIMITS.min);
     map.once("moveend", applyLock);
+    fallbackTimer = window.setTimeout(applyLock, 650);
     map.easeTo({
       center: [lockCenter.lng, lockCenter.lat],
       zoom: Math.max(targetZoom, minZoom),
@@ -378,6 +384,9 @@ export default function HarvestMapInner({
 
     return () => {
       cancelled = true;
+      if (fallbackTimer !== null) {
+        window.clearTimeout(fallbackTimer);
+      }
       map.off("moveend", applyLock);
     };
     // Sengaja hanya bereaksi pada perubahan kotak kunci / permintaan wilayah baru / peta siap.

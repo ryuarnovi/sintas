@@ -5,26 +5,43 @@
 import type { StyleSpecification } from "maplibre-gl";
 import type { GeoCoordinates, LotMapFilter, MapViewportBounds } from "@/types/map";
 
-// shortcut: raster tiles via public OpenStreetMap tile server (gratis tanpa API key, ringan tanpa decode vector PBF); upgrade ke PMTiles/provider berbayar jika trafik produksi tinggi.
+// shortcut: raster tiles minimalis via Esri World Light Gray Canvas (tanpa API key, ~8 KB/tile, 6x lebih ringan dari OSM); upgrade ke PMTiles/provider berbayar jika trafik tinggi.
 export const MAP_STYLE: StyleSpecification = {
   version: 8,
   glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
   sources: {
-    "osm-raster": {
+    "esri-light-gray-base": {
       type: "raster",
-      tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+      tiles: [
+        "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+      ],
       tileSize: 256,
-      maxzoom: 19,
-      attribution: "&copy; OpenStreetMap contributors",
+      maxzoom: 16,
+      attribution: "Tiles &copy; Esri",
+    },
+    "esri-light-gray-labels": {
+      type: "raster",
+      tiles: [
+        "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
+      ],
+      tileSize: 256,
+      maxzoom: 16,
     },
   },
   layers: [
     {
-      id: "osm-raster-layer",
+      id: "esri-light-gray-base-layer",
       type: "raster",
-      source: "osm-raster",
+      source: "esri-light-gray-base",
       minzoom: 0,
-      maxzoom: 20,
+      maxzoom: 18,
+    },
+    {
+      id: "esri-light-gray-labels-layer",
+      type: "raster",
+      source: "esri-light-gray-labels",
+      minzoom: 0,
+      maxzoom: 18,
     },
   ],
 };
@@ -37,7 +54,7 @@ export const DEFAULT_MAP_CENTER = {
 
 export const MAP_ZOOM_LIMITS = {
   min: 7,
-  max: 18,
+  max: 16,
 } as const;
 
 export const MAP_CLUSTER_CONFIG = {
@@ -59,12 +76,12 @@ export const INDONESIA_COORDINATE_BOUNDS = {
   maxLat: 6,
 } as const satisfies MapViewportBounds;
 
-// Batas koridor daratan Semarang Raya (berhenti di garis pantai -6.91 agar tidak bisa geser ke Laut Jawa).
+// Batas koridor daratan Semarang Raya (berhenti tepat di garis pantai -6.95 agar tidak bisa masuk ke Laut Jawa kosong).
 export const DEFAULT_SEMARANG_VIEWPORT_BOUNDS = {
   minLng: 110.05,
   minLat: -7.48,
   maxLng: 110.68,
-  maxLat: -6.91,
+  maxLat: -6.95,
 } as const satisfies MapViewportBounds;
 
 export const MAP_RADIUS_KM_OPTIONS = [5, 10, 25, 50, 100] as const;
@@ -94,7 +111,7 @@ export const MAP_REGENCY_OPTIONS: readonly RegencyViewportPreset[] = [
       minLng: 110.24,
       minLat: -7.14,
       maxLng: 110.54,
-      maxLat: -6.93,
+      maxLat: -6.955,
     },
   },
   {
@@ -116,7 +133,7 @@ export const MAP_REGENCY_OPTIONS: readonly RegencyViewportPreset[] = [
       minLng: 110.05,
       minLat: -7.22,
       maxLng: 110.36,
-      maxLat: -6.92,
+      maxLat: -6.955,
     },
   },
   {
@@ -127,7 +144,7 @@ export const MAP_REGENCY_OPTIONS: readonly RegencyViewportPreset[] = [
       minLng: 110.44,
       minLat: -7.1,
       maxLng: 110.68,
-      maxLat: -6.9,
+      maxLat: -6.945,
     },
   },
   {
