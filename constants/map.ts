@@ -5,43 +5,184 @@
 import type { StyleSpecification } from "maplibre-gl";
 import type { GeoCoordinates, LotMapFilter, MapViewportBounds } from "@/types/map";
 
-// shortcut: raster tiles minimalis via Esri World Light Gray Canvas (tanpa API key, ~8 KB/tile, 6x lebih ringan dari OSM); upgrade ke PMTiles/provider berbayar jika trafik tinggi.
+// shortcut: minimal 10-layer inline vector style via OpenFreeMap (tanpa API key, tajam di layar Retina, tanpa gedung/POI berat); upgrade ke PMTiles self-hosted jika butuh SLA mandiri.
 export const MAP_STYLE: StyleSpecification = {
   version: 8,
   glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
   sources: {
-    "esri-light-gray-base": {
-      type: "raster",
-      tiles: [
-        "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
-      ],
-      tileSize: 256,
-      maxzoom: 16,
-      attribution: "Tiles &copy; Esri",
-    },
-    "esri-light-gray-labels": {
-      type: "raster",
-      tiles: [
-        "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
-      ],
-      tileSize: 256,
-      maxzoom: 16,
+    openmaptiles: {
+      type: "vector",
+      url: "https://tiles.openfreemap.org/planet",
     },
   },
   layers: [
     {
-      id: "esri-light-gray-base-layer",
-      type: "raster",
-      source: "esri-light-gray-base",
-      minzoom: 0,
-      maxzoom: 18,
+      id: "background",
+      type: "background",
+      paint: {
+        "background-color": "#F3F5F3",
+      },
     },
     {
-      id: "esri-light-gray-labels-layer",
-      type: "raster",
-      source: "esri-light-gray-labels",
-      minzoom: 0,
-      maxzoom: 18,
+      id: "water",
+      type: "fill",
+      source: "openmaptiles",
+      "source-layer": "water",
+      paint: {
+        "fill-color": "#CFE2EE",
+      },
+    },
+    {
+      id: "waterway",
+      type: "line",
+      source: "openmaptiles",
+      "source-layer": "waterway",
+      minzoom: 11,
+      paint: {
+        "line-color": "#C5DCEB",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 11, 0.7, 15, 2],
+      },
+    },
+    {
+      id: "road-minor",
+      type: "line",
+      source: "openmaptiles",
+      "source-layer": "transportation",
+      minzoom: 12,
+      filter: ["in", ["get", "class"], ["literal", ["minor", "service", "track"]]],
+      layout: {
+        "line-cap": "round",
+        "line-join": "round",
+      },
+      paint: {
+        "line-color": "#FFFFFF",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 12, 0.6, 14, 1.8, 16, 4.2],
+      },
+    },
+    {
+      id: "road-secondary-casing",
+      type: "line",
+      source: "openmaptiles",
+      "source-layer": "transportation",
+      minzoom: 10,
+      filter: ["in", ["get", "class"], ["literal", ["secondary", "tertiary"]]],
+      layout: {
+        "line-cap": "round",
+        "line-join": "round",
+      },
+      paint: {
+        "line-color": "#D7E1DA",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 10, 1.4, 13, 3.6, 16, 7.5],
+      },
+    },
+    {
+      id: "road-secondary",
+      type: "line",
+      source: "openmaptiles",
+      "source-layer": "transportation",
+      minzoom: 10,
+      filter: ["in", ["get", "class"], ["literal", ["secondary", "tertiary"]]],
+      layout: {
+        "line-cap": "round",
+        "line-join": "round",
+      },
+      paint: {
+        "line-color": "#FFFFFF",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 10, 0.7, 13, 2.2, 16, 5.5],
+      },
+    },
+    {
+      id: "road-primary-casing",
+      type: "line",
+      source: "openmaptiles",
+      "source-layer": "transportation",
+      filter: ["in", ["get", "class"], ["literal", ["motorway", "trunk", "primary"]]],
+      layout: {
+        "line-cap": "round",
+        "line-join": "round",
+      },
+      paint: {
+        "line-color": "#C2D3C7",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 9, 1.8, 12, 4.4, 16, 10],
+      },
+    },
+    {
+      id: "road-primary",
+      type: "line",
+      source: "openmaptiles",
+      "source-layer": "transportation",
+      filter: ["in", ["get", "class"], ["literal", ["motorway", "trunk", "primary"]]],
+      layout: {
+        "line-cap": "round",
+        "line-join": "round",
+      },
+      paint: {
+        "line-color": "#FFFFFF",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 9, 1, 12, 3, 16, 7.5],
+      },
+    },
+    {
+      id: "road-label",
+      type: "symbol",
+      source: "openmaptiles",
+      "source-layer": "transportation_name",
+      minzoom: 13,
+      layout: {
+        "symbol-placement": "line",
+        "text-field": ["coalesce", ["get", "name"], ["get", "ref"]],
+        "text-font": ["Noto Sans Regular"],
+        "text-size": ["interpolate", ["linear"], ["zoom"], 13, 10, 16, 12],
+        "text-max-angle": 30,
+      },
+      paint: {
+        "text-color": "#4A6557",
+        "text-halo-color": "#F3F5F3",
+        "text-halo-width": 1.5,
+      },
+    },
+    {
+      id: "place-label",
+      type: "symbol",
+      source: "openmaptiles",
+      "source-layer": "place",
+      filter: [
+        "in",
+        ["get", "class"],
+        ["literal", ["city", "town", "village", "suburb", "neighbourhood"]],
+      ],
+      layout: {
+        "text-field": ["get", "name"],
+        "text-font": [
+          "match",
+          ["get", "class"],
+          ["city", "town"],
+          ["literal", ["Noto Sans Bold"]],
+          ["literal", ["Noto Sans Regular"]],
+        ],
+        "text-size": [
+          "match",
+          ["get", "class"],
+          "city",
+          14,
+          "town",
+          12.5,
+          "suburb",
+          11.5,
+          10.5,
+        ],
+        "text-padding": 6,
+      },
+      paint: {
+        "text-color": [
+          "match",
+          ["get", "class"],
+          ["city", "town"],
+          "#1B3B2B",
+          "#4A6557",
+        ],
+        "text-halo-color": "#FEFEFE",
+        "text-halo-width": 1.6,
+      },
     },
   ],
 };
