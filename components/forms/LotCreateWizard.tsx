@@ -6,7 +6,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition, type FormEvent } from "react";
+import { useCallback, useState, useTransition, type FormEvent } from "react";
 import {
   AlertTriangle,
   ArrowRight,
@@ -22,6 +22,7 @@ import {
   Warehouse,
 } from "lucide-react";
 import { toast } from "sonner";
+import { AiQuotaExceededDialog } from "@/components/forms/AiQuotaExceededDialog";
 import { gradeLotWithGemini, type GradeLotActionOutput } from "@/actions/grading";
 import { createDraftLot, publishLot } from "@/actions/lots";
 import { GradePriceLadderCard } from "@/components/common/GradePriceLadderCard";
@@ -57,7 +58,7 @@ export interface WizardLocationOption {
 export interface LotCreateWizardProps {
   readonly commodities: readonly WizardCommodityOption[];
   readonly locations: readonly WizardLocationOption[];
-  readonly remainingAiQuota: number;
+  readonly aiQuota: { readonly dailyLimit: number; readonly remaining: number };
   readonly defaultHarvestedAt: string;
 }
 
@@ -91,11 +92,14 @@ function StorageConditionIcon({ condition }: { readonly condition: StorageCondit
 export function LotCreateWizard({
   commodities,
   locations,
-  remainingAiQuota,
+  aiQuota,
   defaultHarvestedAt,
 }: LotCreateWizardProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+  const [remainingAiQuota, setRemainingAiQuota] = useState(aiQuota.remaining);
+  const [isQuotaDialogOpen, setQuotaDialogOpen] = useState(aiQuota.remaining <= 0);
+  const closeQuotaDialog = useCallback(() => setQuotaDialogOpen(false), []);
 
   const [photo, setPhoto] = useState<ProcessedCapturePhoto | null>(null);
   const [commodityId, setCommodityId] = useState(commodities[0]?.id ?? "");
@@ -155,11 +159,16 @@ export function LotCreateWizard({
     startTransition(async () => {
       const gradeRes = await gradeLotWithGemini(targetLotId, farmerNotes);
       if (!gradeRes.ok) {
+        if (gradeRes.error.code === "QUOTA_EXCEEDED") {
+          setRemainingAiQuota(0);
+          setQuotaDialogOpen(true);
+        }
         setAiError(gradeRes.error.message);
         toast.error(gradeRes.error.message);
         return;
       }
 
+      setRemainingAiQuota((value) => Math.max(0, value - 1));
       setGradingOutput(gradeRes.data);
       if (gradeRes.data.grading.status === "graded" && gradeRes.data.pricing) {
         const freshHours = Math.max(1, gradeRes.data.grading.remainingFreshHours);
@@ -169,7 +178,7 @@ export function LotCreateWizard({
         setFinalPrice(String(gradeRes.data.pricing.recommendedPricePerKg));
         setConfirmBelowFloor(false);
         setAgreeAutoPriceDecay(true);
-        toast.success("Penilaian AI Gemini selesai!");
+        toast.success("Penilaian AI selesai!");
       } else {
         setEstimatedNextGradeAt(null);
         setDraftLotId(null); // draf sudah dihapus server, tidak masuk Lot Saya
@@ -180,6 +189,10 @@ export function LotCreateWizard({
 
   function handleUploadAndGrade(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
+    if (remainingAiQuota <= 0) {
+      setQuotaDialogOpen(true);
+      return;
+    }
     if (!photo) {
       toast.error("Silakan potret panen menggunakan kamera terlebih dahulu.");
       return;
@@ -207,6 +220,10 @@ export function LotCreateWizard({
 
       const draftRes = await createDraftLot(formData);
       if (!draftRes.ok) {
+        if (draftRes.error.code === "QUOTA_EXCEEDED") {
+          setRemainingAiQuota(0);
+          setQuotaDialogOpen(true);
+        }
         toast.error(draftRes.error.message);
         return;
       }
@@ -293,7 +310,7 @@ export function LotCreateWizard({
         </ol>
 
         <span className="font-mono text-xs font-semibold text-[#014F2F] tabular-nums">
-          Kuota AI tersisa: {remainingAiQuota}
+          Kuota AI hari ini: {remainingAiQuota}/{aiQuota.dailyLimit}
         </span>
       </div>
 
@@ -441,7 +458,7 @@ export function LotCreateWizard({
                   </span>
                 </legend>
                 <p className="text-[11px] text-[#567564]">
-                  Menentukan akurasi estimasi sisa jam segar oleh Gemini AI dan jadwal transisi
+                  Menentukan akurasi estimasi sisa jam segar oleh AI dan jadwal transisi
                   grade otomatis di peta.
                 </p>
 
@@ -563,7 +580,7 @@ export function LotCreateWizard({
                   type="submit"
                   variant="primary"
                   size="lg"
-                  disabled={isPending || !photo || remainingAiQuota <= 0}
+                  disabled={isPending || (!photo && remainingAiQuota > 0)}
                   className="w-full"
                   leadingIcon={
                     isPending ? (
@@ -573,7 +590,7 @@ export function LotCreateWizard({
                     )
                   }
                 >
-                  {isPending ? "Menilai Mutu dengan AI Gemini..." : "Nilai Mutu & Hitung Harga"}
+                  {isPending ? "Menilai Mutu dengan AI..." : "Nilai Mutu & Hitung Harga"}
                 </Button>
               </div>
             </div>
@@ -589,7 +606,7 @@ export function LotCreateWizard({
                   <GradeBadge grade={evaluated.effectiveGrade} size="lg" />
                   <div>
                     <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#8FD16A]">
-                      Hasil Penilaian Gemini AI
+                      Hasil Penilaian AI
                     </p>
                     <p className="font-display text-xl font-bold text-[#FEFEFE] mt-0.5">
                       Grade {evaluated.effectiveGrade} ·{" "}
@@ -762,6 +779,12 @@ export function LotCreateWizard({
           </div>
         </div>
       )}
+
+      <AiQuotaExceededDialog
+        open={isQuotaDialogOpen}
+        dailyLimit={aiQuota.dailyLimit}
+        onClose={closeQuotaDialog}
+      />
     </div>
   );
 }

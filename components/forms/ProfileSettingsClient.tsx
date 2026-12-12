@@ -4,6 +4,10 @@
 
 "use client";
 
+import Link from "next/link";
+import { AI_PLANS } from "@/constants/aiPlans";
+import type { AiQuotaStatus } from "@/lib/ai/quota";
+import { APP_ROUTES } from "@/constants/routes";
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type ChangeEvent, type FormEvent } from "react";
 import {
@@ -48,6 +52,7 @@ import type { GeoCoordinates } from "@/types/map";
 export interface ProfileSettingsClientProps {
   readonly email: string;
   readonly profile: UserProfile;
+  readonly aiQuota: AiQuotaStatus;
   readonly contact: ProfileContact | null;
   readonly qrisPreviewUrl: string | null;
   readonly locations: readonly SellerLocation[];
@@ -56,6 +61,7 @@ export interface ProfileSettingsClientProps {
 export function ProfileSettingsClient({
   email,
   profile,
+  aiQuota,
   contact,
   qrisPreviewUrl,
   locations,
@@ -214,11 +220,8 @@ export function ProfileSettingsClient({
     });
   }
 
-  const remainingAiQuota = Math.max(0, profile.aiQuotaMonthly - profile.aiQuotaUsed);
   const quotaPct =
-    profile.aiQuotaMonthly > 0
-      ? Math.round((remainingAiQuota / profile.aiQuotaMonthly) * 100)
-      : 0;
+    aiQuota.dailyLimit > 0 ? Math.round((aiQuota.remaining / aiQuota.dailyLimit) * 100) : 0;
 
   return (
     <div className="space-y-8">
@@ -248,9 +251,12 @@ export function ProfileSettingsClient({
           {profile.role === "farmer" ? (
             <div className="min-w-[190px] rounded-xl bg-[#0B6B3A] px-4 py-2.5 space-y-1.5">
               <div className="flex items-center justify-between text-[11px] text-[#D6EBD9]">
-                <span>Kuota Grading AI</span>
+                <span>
+                  Kuota AI Hari Ini
+                  {aiQuota.activePlan ? ` · ${AI_PLANS[aiQuota.activePlan].label}` : ""}
+                </span>
                 <span className="font-mono font-bold text-[#FEFEFE] tabular-nums">
-                  {remainingAiQuota}/{profile.aiQuotaMonthly}
+                  {aiQuota.remaining}/{aiQuota.dailyLimit}
                 </span>
               </div>
               <div className="h-1.5 w-full rounded-full bg-[#072E1B]/50 overflow-hidden">
@@ -259,6 +265,12 @@ export function ProfileSettingsClient({
                   style={{ width: `${quotaPct}%` }}
                 />
               </div>
+              <Link
+                href={APP_ROUTES.AI_PLANS}
+                className="inline-block text-[11px] font-semibold text-[#8FD16A] hover:underline"
+              >
+                Upgrade paket
+              </Link>
             </div>
           ) : null}
 

@@ -19,7 +19,7 @@ const ROLE_OPTIONS = [
   {
     value: "farmer" as const,
     title: "Petani / Penjual",
-    description: "Potret panen, grading Gemini, dan tampilkan lokasi di peta.",
+    description: "Potret panen, grading AI, dan tampilkan lokasi di peta.",
     icon: Tractor,
   },
   {

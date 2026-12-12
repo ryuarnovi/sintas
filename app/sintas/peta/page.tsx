@@ -9,11 +9,15 @@ import { Suspense } from "react";
 import { PlusCircle } from "lucide-react";
 import { MapSkeleton } from "@/components/feedback/MapSkeleton";
 import { SellerMapExplorer } from "@/components/map/SellerMapExplorer";
-import { DEFAULT_SEMARANG_VIEWPORT_BOUNDS } from "@/constants/map";
+import { DEFAULT_JAVA_VIEWPORT_BOUNDS } from "@/constants/map";
 import { APP_ROUTES, PUBLIC_ROUTES } from "@/constants/routes";
 import { parseMapSearchParams, parsePostGisPoint } from "@/lib/geo";
-import { fetchActiveCommodities, fetchMapSellerMarkers } from "@/lib/queries/map";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
+import {
+  fetchActiveCommodities,
+  fetchActiveRegencies,
+  fetchMapSellerMarkers,
+} from "@/lib/queries/map";
+import { getAuthContext } from "@/lib/auth/session";
 import type { BuyerSegmentId } from "@/types/domain";
 
 export const metadata: Metadata = {
@@ -26,41 +30,36 @@ interface AppMapPageProps {
 }
 
 async function AuthenticatedMapContent({ searchParams }: AppMapPageProps) {
-  const supabase = await createServerSupabaseClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const auth = await getAuthContext();
 
-  if (!user) {
+  if (!auth) {
     redirect(PUBLIC_ROUTES.LOGIN);
   }
 
-  const [rawParams, profileRes, primaryLocRes, commodities] = await Promise.all([
+  const { supabase, userId, profile } = auth;
+
+  const [rawParams, primaryLocRes, commodities, regencies] = await Promise.all([
     searchParams,
-    supabase
-      .from("profiles")
-      .select("role, buyer_segment")
-      .eq("id", user.id)
-      .maybeSingle(),
     supabase
       .from("locations")
       .select("point")
-      .eq("owner_id", user.id)
+      .eq("owner_id", userId)
       .order("is_primary", { ascending: false })
       .limit(1)
       .maybeSingle(),
     fetchActiveCommodities(),
+    fetchActiveRegencies(),
   ]);
 
-  const role = profileRes.data?.role ?? "buyer";
-  const defaultSegment = (profileRes.data?.buyer_segment as BuyerSegmentId | null) ?? null;
+  const role = profile?.role ?? "buyer";
+  const defaultSegment = (profile?.buyer_segment as BuyerSegmentId | null) ?? null;
   const userCoords = primaryLocRes.data ? parsePostGisPoint(primaryLocRes.data.point) : null;
   const filter = parseMapSearchParams(rawParams);
 
   const initialMarkers = await fetchMapSellerMarkers({
-    bounds: DEFAULT_SEMARANG_VIEWPORT_BOUNDS,
+    bounds: DEFAULT_JAVA_VIEWPORT_BOUNDS,
     filter:
-      filter.segment === null && filter.grades.length === 0 && defaultSegment !== null
+      rawParams.segment === undefined && filter.grades.length === 0 && defaultSegment !== null
         ? { ...filter, segment: defaultSegment }
         : filter,
     userCoords,
@@ -82,6 +81,7 @@ async function AuthenticatedMapContent({ searchParams }: AppMapPageProps) {
       mode="authenticated"
       initialMarkers={initialMarkers}
       commodities={commodities}
+      regencies={regencies}
       defaultSegment={defaultSegment}
       initialUserCoords={userCoords}
       headerAction={farmerPostCta}

@@ -20,7 +20,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { GRADE_ORDER } from "@/constants/ai";
 import { GRADES } from "@/constants/grades";
-import { MAP_RADIUS_KM_OPTIONS, MAP_REGENCY_OPTIONS } from "@/constants/map";
+import { MAP_RADIUS_KM_OPTIONS } from "@/constants/map";
 import { BUYER_SEGMENTS } from "@/constants/segments";
 import { spring } from "@/lib/motion";
 import type { MapCommodityOption } from "@/lib/queries/mapMarkers";
@@ -45,6 +45,7 @@ const GRADE_ACTIVE_STYLE: Readonly<Record<Grade, string>> = {
 export interface MapFilterBarProps {
   readonly filter: LotMapFilter;
   readonly commodities: readonly MapCommodityOption[];
+  readonly regencies: readonly string[];
   readonly farmerQuery: string;
   readonly selectedRegency: string | null;
   readonly hasUserLocation: boolean;
@@ -63,6 +64,7 @@ export interface MapFilterBarProps {
 export function MapFilterBar({
   filter,
   commodities,
+  regencies,
   farmerQuery,
   selectedRegency,
   hasUserLocation,
@@ -278,9 +280,9 @@ export function MapFilterBar({
           )}
         >
           <option value="">Daerah: Semua Kota / Kabupaten</option>
-          {MAP_REGENCY_OPTIONS.map((regency) => (
-            <option key={regency.label} value={regency.label}>
-              {regency.label}
+          {regencies.map((regencyLabel) => (
+            <option key={regencyLabel} value={regencyLabel}>
+              {regencyLabel}
             </option>
           ))}
         </select>

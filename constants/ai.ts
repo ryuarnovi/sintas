@@ -12,8 +12,6 @@ export const GEMINI_MAX_RETRIES = 1 as const;
 
 export const MIN_CONFIDENCE_THRESHOLD = 70 as const;
 
-export const DEFAULT_MONTHLY_AI_QUOTA = 30 as const;
-
 export const DUPLICATE_PHOTO_WINDOW_DAYS = 14 as const;
 
 export const MAX_LOT_PHOTO_WIDTH_PX = 1280 as const;

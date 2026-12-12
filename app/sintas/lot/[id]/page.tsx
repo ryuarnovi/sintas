@@ -34,6 +34,7 @@ import { APP_ROUTES, PUBLIC_ROUTES } from "@/constants/routes";
 import { formatHours, formatRupiah, formatWibDateTime } from "@/lib/format";
 import { parsePostGisPoint } from "@/lib/geo";
 import { parseGradePriceSchedule } from "@/lib/pricing";
+import { getAuthContext } from "@/lib/auth/session";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import type { Json } from "@/types/database";
 import type { BuyerSegmentId, PriceBreakdown, StorageCondition } from "@/types/domain";
@@ -41,7 +42,7 @@ import type { BuyerSegmentId, PriceBreakdown, StorageCondition } from "@/types/d
 export const metadata: Metadata = {
   title: "Detail Lot Panen · SINTAS",
   description:
-    "Periksa hasil grading AI Gemini, jadwal tangga harga lintas grade, lokasi penjual di peta, dan pesan lot panen sayur.",
+    "Periksa hasil grading AI, jadwal tangga harga lintas grade, lokasi penjual di peta, dan pesan lot panen sayur.",
 };
 
 interface LotDetailPageProps {
@@ -94,19 +95,16 @@ function parsePriceBreakdown(raw: Json | null): PriceBreakdown | null {
 async function LotDetailContent({ params }: LotDetailPageProps) {
   const { id } = await params;
   const supabase = await createServerSupabaseClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const [auth, { data: lot, error: lotError }] = await Promise.all([
+    getAuthContext(),
+    supabase.from("lots").select("*").eq("id", id).maybeSingle(),
+  ]);
 
-  if (!user) {
+  if (!auth) {
     redirect(`${PUBLIC_ROUTES.LOGIN}?next=${encodeURIComponent(APP_ROUTES.LOT_DETAIL(id))}`);
   }
 
-  const { data: lot, error: lotError } = await supabase
-    .from("lots")
-    .select("*")
-    .eq("id", id)
-    .maybeSingle();
+  const { userId, profile: viewerProfile } = auth;
 
   if (lotError) {
     throw new Error("Detail lot panen belum bisa dimuat.");
@@ -120,7 +118,6 @@ async function LotDetailContent({ params }: LotDetailPageProps) {
     commodityRes,
     locationRes,
     farmerRes,
-    viewerProfileRes,
     viewerLocationsRes,
     photoRes,
     gradingRes,
@@ -137,14 +134,9 @@ async function LotDetailContent({ params }: LotDetailPageProps) {
       .eq("id", lot.farmer_id)
       .single(),
     supabase
-      .from("profiles")
-      .select("role, buyer_segment")
-      .eq("id", user.id)
-      .maybeSingle(),
-    supabase
       .from("locations")
       .select("id, label, point, regency, district, address_note, is_primary")
-      .eq("owner_id", user.id)
+      .eq("owner_id", userId)
       .order("is_primary", { ascending: false })
       .limit(5),
     supabase
@@ -186,9 +178,9 @@ async function LotDetailContent({ params }: LotDetailPageProps) {
   const reasons = parseReasons(gradingRes.data?.reasons ?? null);
   const priceBreakdown = parsePriceBreakdown(lot.price_breakdown);
   const canSeeFullPriceLadder =
-    lot.farmer_id === user.id || viewerProfileRes.data?.role === "admin";
+    lot.farmer_id === userId || viewerProfile?.role === "admin";
   const viewerBuyerSegment =
-    (viewerProfileRes.data?.buyer_segment as BuyerSegmentId | null) ?? null;
+    (viewerProfile?.buyer_segment as BuyerSegmentId | null) ?? null;
   const viewerSavedLocations = (viewerLocationsRes.data ?? [])
     .map((loc) => {
       const parsedPoint = parsePostGisPoint(loc.point);
@@ -233,7 +225,7 @@ async function LotDetailContent({ params }: LotDetailPageProps) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {lot.farmer_id === user.id &&
+          {lot.farmer_id === userId &&
           (lot.status === "published" || lot.status === "ordered") ? (
             <FarmerLotEditModal
               lot={{
@@ -283,7 +275,7 @@ async function LotDetailContent({ params }: LotDetailPageProps) {
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
                 <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#8FD16A]">
-                  Verifikasi Visual Gemini AI
+                  Verifikasi Visual AI
                 </p>
                 <p className="font-display text-xl font-bold mt-1">
                   Grade {effectiveGrade}
@@ -431,7 +423,7 @@ async function LotDetailContent({ params }: LotDetailPageProps) {
                 buyerSavedLocations={viewerSavedLocations}
                 availableWeightKg={lot.available_weight_kg}
                 unitPricePerKg={currentPricePerKg}
-                isOwner={lot.farmer_id === user.id}
+                isOwner={lot.farmer_id === userId}
                 isOrderable={lot.status === "published"}
               />
             </div>

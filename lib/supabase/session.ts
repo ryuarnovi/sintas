@@ -52,9 +52,9 @@ export async function updateSupabaseSession(request: NextRequest): Promise<NextR
     },
   });
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // getClaims tetap menyegarkan cookie sesi; verifikasi lokal tanpa round-trip bila JWT asimetris.
+  const { data: claimsData } = await supabase.auth.getClaims();
+  const user = claimsData?.claims ?? null;
 
   const { pathname, search } = request.nextUrl;
 

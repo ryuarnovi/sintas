@@ -14,6 +14,7 @@ import { BUYER_SEGMENT_MAP } from "@/constants/segments";
 import { parsePostGisPoint } from "@/lib/geo";
 import { isPaymentGatewayEnabled } from "@/lib/payments/factory";
 import { resolvePublicStorageUrl } from "@/lib/storage";
+import { fetchCommodityNameMap } from "@/lib/queries/map";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import {
@@ -83,7 +84,7 @@ async function hydrateOrderViewModels(
   const [
     lotsRes,
     lotPhotosRes,
-    commoditiesRes,
+    commodityMap,
     profilesRes,
     contactsRes,
     inspectionsRes,
@@ -92,7 +93,9 @@ async function hydrateOrderViewModels(
     lotIds.length > 0
       ? supabase
           .from("lots")
-          .select("id, code, commodity_id, location_id, variety, current_grade")
+          .select(
+            "id, code, commodity_id, location_id, variety, current_grade, locations(id, label, point, regency, district)",
+          )
           .in("id", lotIds)
       : Promise.resolve({ data: [] }),
     lotIds.length > 0
@@ -102,7 +105,7 @@ async function hydrateOrderViewModels(
           .in("lot_id", lotIds)
           .order("is_primary", { ascending: false })
       : Promise.resolve({ data: [] }),
-    supabase.from("commodities").select("id, name"),
+    fetchCommodityNameMap(),
     profileIds.length > 0
       ? supabase
           .from("profiles")
@@ -135,16 +138,6 @@ async function hydrateOrderViewModels(
   ]);
 
   const lots = lotsRes.data ?? [];
-  const locationIds = Array.from(new Set(lots.map((l) => l.location_id)));
-  const locationsRes =
-    locationIds.length > 0
-      ? await supabase
-          .from("locations")
-          .select("id, label, point, regency, district")
-          .in("id", locationIds)
-      : { data: [] };
-
-  const commodityMap = new Map((commoditiesRes.data ?? []).map((c) => [c.id, c.name]));
   const lotMap = new Map(lots.map((l) => [l.id, l]));
   const lotPhotoMap = new Map<string, string>();
   for (const photo of lotPhotosRes.data ?? []) {
@@ -155,7 +148,9 @@ async function hydrateOrderViewModels(
       }
     }
   }
-  const locationMap = new Map((locationsRes.data ?? []).map((loc) => [loc.id, loc]));
+  const locationMap = new Map(
+    lots.flatMap((lot) => (lot.locations ? [[lot.locations.id, lot.locations] as const] : [])),
+  );
   const profileMap = new Map((profilesRes.data ?? []).map((p) => [p.id, p]));
   const contactMap = new Map<string, OrderContactInfo>(
     (contactsRes.data ?? []).map((c) => [
@@ -378,17 +373,49 @@ async function hydrateOrderViewModels(
   });
 }
 
-export async function fetchOrdersForViewer(viewer: ViewerContext): Promise<readonly OrderCardViewModel[]> {
+export const ORDERS_PAGE_SIZE = 10;
+
+export type OrdersTab = "aktif" | "riwayat" | "semua";
+
+const ACTIVE_STATUSES = [
+  "pending_farmer",
+  "awaiting_buyer_photo_confirm",
+  "pending_payment",
+  "paid",
+] as const satisfies readonly OrderStatus[];
+
+const HISTORY_STATUSES = [
+  "accepted",
+  "rejected",
+  "cancelled",
+] as const satisfies readonly OrderStatus[];
+
+function partyFilter(userId: string): string {
+  return `buyer_id.eq.${userId},farmer_id.eq.${userId}`;
+}
+
+// Satu halaman pesanan saja; hydrate (foto, kontak, signed URL) hanya untuk baris yang tampil.
+export async function fetchOrdersPage(
+  viewer: ViewerContext,
+  tab: OrdersTab,
+  page: number,
+): Promise<readonly OrderCardViewModel[]> {
   const supabase = await createServerSupabaseClient();
+  const from = (page - 1) * ORDERS_PAGE_SIZE;
   let ordersQuery = supabase
     .from("orders")
     .select("*")
-    .order("created_at", { ascending: false });
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
+    .range(from, from + ORDERS_PAGE_SIZE - 1);
 
   if (viewer.viewerRole !== "admin") {
-    ordersQuery = ordersQuery.or(`buyer_id.eq.${viewer.userId},farmer_id.eq.${viewer.userId}`);
-  } else {
-    ordersQuery = ordersQuery.limit(60);
+    ordersQuery = ordersQuery.or(partyFilter(viewer.userId));
+  }
+  if (tab !== "semua") {
+    ordersQuery = ordersQuery.in("status", [
+      ...(tab === "aktif" ? ACTIVE_STATUSES : HISTORY_STATUSES),
+    ]);
   }
 
   const { data: orderRows, error } = await ordersQuery;
@@ -397,6 +424,62 @@ export async function fetchOrdersForViewer(viewer: ViewerContext): Promise<reado
   }
 
   return hydrateOrderViewModels(orderRows ?? [], viewer);
+}
+
+export interface OrdersSummary {
+  readonly activeCount: number;
+  readonly historyCount: number;
+  readonly actionNeededCount: number;
+}
+
+// Angka header & tab dihitung di database tanpa memuat seluruh pesanan.
+export async function fetchOrdersSummary(viewer: ViewerContext): Promise<OrdersSummary> {
+  const supabase = await createServerSupabaseClient();
+  const countByStatus = (statuses: readonly OrderStatus[]) => {
+    const query = supabase
+      .from("orders")
+      .select("id", { count: "exact", head: true })
+      .in("status", [...statuses]);
+    return viewer.viewerRole === "admin" ? query : query.or(partyFilter(viewer.userId));
+  };
+
+  const [activeRes, historyRes, openRes] = await Promise.all([
+    countByStatus(ACTIVE_STATUSES),
+    countByStatus(HISTORY_STATUSES),
+    // "Perlu Aksi" hanya menyangkut pesanan terbuka milik sendiri, jumlahnya kecil.
+    supabase
+      .from("orders")
+      .select("buyer_id, farmer_id, status, payments(status, proof_storage_path, created_at)")
+      .in("status", [...ACTIVE_STATUSES])
+      .or(partyFilter(viewer.userId))
+      .order("created_at", { referencedTable: "payments", ascending: false }),
+  ]);
+
+  if (activeRes.error || historyRes.error || openRes.error) {
+    throw new Error("Ringkasan pesanan belum bisa dimuat.");
+  }
+
+  const actionNeededCount = openRes.data.filter((order) => {
+    // Bukti bayar terbaru, sama dengan aturan di hydrateOrderViewModels.
+    const isProofPending =
+      order.payments.find((pay) => pay.proof_storage_path)?.status === "pending";
+    const farmerAction =
+      order.farmer_id === viewer.userId &&
+      (order.status === "pending_farmer" ||
+        (order.status === "pending_payment" && isProofPending));
+    const buyerAction =
+      order.buyer_id === viewer.userId &&
+      (order.status === "awaiting_buyer_photo_confirm" ||
+        (order.status === "pending_payment" && !isProofPending) ||
+        order.status === "paid");
+    return farmerAction || buyerAction;
+  }).length;
+
+  return {
+    activeCount: activeRes.count ?? 0,
+    historyCount: historyRes.count ?? 0,
+    actionNeededCount,
+  };
 }
 
 export async function fetchOrderDetailForViewer(

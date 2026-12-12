@@ -12,7 +12,10 @@ import { AppPageSkeleton } from "@/components/feedback/PageSkeletons";
 import { APP_ROUTES, PUBLIC_ROUTES } from "@/constants/routes";
 import { formatRupiah } from "@/lib/format";
 import { parseGradePriceSchedule } from "@/lib/pricing";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { PageNavigation } from "@/components/common/PageNavigation";
+import { getAuthContext } from "@/lib/auth/session";
+import { parsePageParam } from "@/lib/pagination";
+import { fetchCommodityNameMap } from "@/lib/queries/map";
 
 export const metadata: Metadata = {
   title: "Lot Saya — SINTAS",
@@ -34,51 +37,74 @@ function buildPublicPhotoUrl(storagePath: string | null): string | null {
   return baseUrl ? `${baseUrl}/storage/v1/object/public/lot-photos/${storagePath}` : null;
 }
 
-async function MyLotsContent() {
-  const supabase = await createServerSupabaseClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+const LOTS_PAGE_SIZE = 10;
+const INCOMING_ORDERS_LIMIT = 20;
 
-  if (!user) {
+function lotsHref(page: number): string {
+  return page > 1 ? `${APP_ROUTES.MY_LOTS}?page=${page}` : APP_ROUTES.MY_LOTS;
+}
+
+interface MyLotsPageProps {
+  readonly searchParams: Promise<Readonly<Record<string, string | string[] | undefined>>>;
+}
+
+async function MyLotsContent({ searchParams }: MyLotsPageProps) {
+  const page = parsePageParam((await searchParams).page);
+  const from = (page - 1) * LOTS_PAGE_SIZE;
+  const auth = await getAuthContext();
+
+  if (!auth) {
     redirect(PUBLIC_ROUTES.LOGIN);
   }
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("role")
-    .eq("id", user.id)
-    .single();
+  const { supabase, userId, profile } = auth;
 
   if (profile?.role !== "farmer") {
     redirect(APP_ROUTES.MAP);
   }
 
-  const [lotsRes, incomingOrdersRes, commoditiesRes, locationsRes] = await Promise.all([
-    supabase
-      .from("lots")
-      .select(
-        "id, code, commodity_id, location_id, variety, current_grade, initial_weight_kg, available_weight_kg, final_price_per_kg, grade_price_schedule, status",
-      )
-      .eq("farmer_id", user.id)
-      .order("created_at", { ascending: false }),
-    supabase
-      .from("orders")
-      .select("id, order_code, lot_id, buyer_id, quantity_kg, total_amount, buyer_note, created_at")
-      .eq("farmer_id", user.id)
-      .eq("status", "pending_farmer")
-      .order("created_at", { ascending: false }),
-    supabase.from("commodities").select("id, name"),
-    supabase.from("locations").select("id, label").eq("owner_id", user.id),
-  ]);
+  const [lotsRes, publishedRes, incomingOrdersRes, commodityMap, locationsRes] =
+    await Promise.all([
+      supabase
+        .from("lots")
+        .select(
+          "id, code, commodity_id, location_id, variety, current_grade, initial_weight_kg, available_weight_kg, final_price_per_kg, grade_price_schedule, status",
+          { count: "exact" },
+        )
+        .eq("farmer_id", userId)
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(from, from + LOTS_PAGE_SIZE - 1),
+      // Ringkasan header mencakup semua lot tayang, bukan hanya halaman ini.
+      supabase
+        .from("lots")
+        .select("available_weight_kg")
+        .eq("farmer_id", userId)
+        .eq("status", "published"),
+      supabase
+        .from("orders")
+        .select(
+          "id, order_code, lot_id, buyer_id, quantity_kg, total_amount, buyer_note, created_at, lots(code, commodity_id)",
+          { count: "exact" },
+        )
+        .eq("farmer_id", userId)
+        .eq("status", "pending_farmer")
+        .order("created_at", { ascending: false })
+        .limit(INCOMING_ORDERS_LIMIT),
+      fetchCommodityNameMap(),
+      supabase.from("locations").select("id, label").eq("owner_id", userId),
+    ]);
 
-  if (lotsRes.error || incomingOrdersRes.error) {
+  // Nomor halaman di luar jangkauan (PostgREST 416).
+  if (lotsRes.error?.code === "PGRST103") {
+    redirect(APP_ROUTES.MY_LOTS);
+  }
+  if (lotsRes.error || publishedRes.error || incomingOrdersRes.error) {
     throw new Error("Daftar lot dan pesanan masuk belum bisa dimuat.");
   }
 
-  const commodityMap = new Map<string, string>(
-    (commoditiesRes.data ?? []).map((c) => [c.id, c.name]),
-  );
+  const lotCount = lotsRes.count ?? 0;
+  const totalPages = Math.max(1, Math.ceil(lotCount / LOTS_PAGE_SIZE));
   const locationMap = new Map<string, string>(
     (locationsRes.data ?? []).map((l) => [l.id, l.label]),
   );
@@ -136,13 +162,26 @@ async function MyLotsContent() {
     status: row.status,
   }));
 
-  const lotCodeById = new Map<string, string>(lots.map((l) => [l.id, `${l.commodityName} (${l.code})`]));
   const incomingOrders = incomingOrdersRes.data ?? [];
+  const incomingCount = incomingOrdersRes.count ?? incomingOrders.length;
+  const lotCodeById = new Map<string, string>(
+    incomingOrders.flatMap((order) =>
+      order.lots
+        ? [
+            [
+              order.lot_id,
+              `${commodityMap.get(order.lots.commodity_id) ?? "Sayur"} (${order.lots.code})`,
+            ] as const,
+          ]
+        : [],
+    ),
+  );
 
-  const publishedCount = lots.filter((l) => l.status === "published").length;
-  const totalActiveKg = lots
-    .filter((l) => l.status === "published")
-    .reduce((sum, l) => sum + l.availableWeightKg, 0);
+  const publishedCount = publishedRes.data.length;
+  const totalActiveKg = publishedRes.data.reduce(
+    (sum, row) => sum + Number(row.available_weight_kg),
+    0,
+  );
 
   return (
     <div className="space-y-6">
@@ -173,7 +212,7 @@ async function MyLotsContent() {
             <div>
               <p className="text-[11px] text-[#D6EBD9]/80">Pesanan Masuk</p>
               <p className="font-mono text-xl font-bold text-[#8FD16A] tabular-nums">
-                {incomingOrders.length}
+                {incomingCount}
               </p>
             </div>
           </div>
@@ -195,7 +234,7 @@ async function MyLotsContent() {
             <div className="inline-flex items-center gap-2">
               <Inbox size={16} className="text-[#014F2F]" aria-hidden="true" />
               <h2 className="font-mono text-xs font-bold uppercase tracking-[0.14em] text-[#014F2F]">
-                Pesanan Menunggu Konfirmasi Anda ({incomingOrders.length})
+                Pesanan Menunggu Konfirmasi Anda ({incomingCount})
               </h2>
             </div>
           </div>
@@ -246,7 +285,7 @@ async function MyLotsContent() {
       <section className="rounded-2xl border border-[#C4DEC9] bg-[#FEFEFE] overflow-hidden">
         <div className="px-5 py-3.5 bg-[#EBF4EC]/50 border-b border-[#C4DEC9] flex items-center justify-between">
           <h2 className="font-mono text-xs font-bold uppercase tracking-[0.14em] text-[#072E1B]">
-            Daftar Lot Panen ({lots.length})
+            Daftar Lot Panen ({lotCount})
           </h2>
         </div>
 
@@ -259,7 +298,7 @@ async function MyLotsContent() {
               Belum ada lot panen yang diposting
             </p>
             <p className="text-xs text-[#567564] max-w-sm mx-auto">
-              Potret panen sayur pertama Anda agar dinilai AI Gemini dan langsung muncul sebagai
+              Potret panen sayur pertama Anda agar dinilai AI dan langsung muncul sebagai
               marker penjual di peta.
             </p>
           </div>
@@ -271,15 +310,17 @@ async function MyLotsContent() {
           </div>
         )}
       </section>
+
+      <PageNavigation label="Halaman lot" page={page} totalPages={totalPages} hrefForPage={lotsHref} />
     </div>
   );
 }
 
-export default function MyLotsPage() {
+export default function MyLotsPage({ searchParams }: MyLotsPageProps) {
   return (
     <div className="w-full px-4 sm:px-6 lg:px-8 py-6">
       <Suspense fallback={<AppPageSkeleton />}>
-        <MyLotsContent />
+        <MyLotsContent searchParams={searchParams} />
       </Suspense>
     </div>
   );

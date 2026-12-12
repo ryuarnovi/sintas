@@ -11,7 +11,8 @@ import { DEFAULT_MAP_CENTER } from "@/constants/map";
 import { PUBLIC_ROUTES } from "@/constants/routes";
 import { parsePostGisPoint } from "@/lib/geo";
 import { resolvePublicStorageUrl } from "@/lib/storage";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { getAiQuotaStatus } from "@/lib/ai/quota";
+import { getAuthContext } from "@/lib/auth/session";
 import type {
   BuyerSegmentId,
   ProfileContact,
@@ -25,28 +26,28 @@ export const metadata: Metadata = {
 };
 
 async function ProfileContent() {
-  const supabase = await createServerSupabaseClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const auth = await getAuthContext();
 
-  if (!user) {
+  if (!auth) {
     redirect(PUBLIC_ROUTES.LOGIN);
   }
 
-  const [profileRes, contactRes, locationsRes] = await Promise.all([
-    supabase.from("profiles").select("*").eq("id", user.id).single(),
+  const { supabase, userId, email } = auth;
+
+  const [profileRes, contactRes, locationsRes, aiQuota] = await Promise.all([
+    supabase.from("profiles").select("*").eq("id", userId).single(),
     supabase
       .from("profile_contacts")
       .select("*")
-      .eq("profile_id", user.id)
+      .eq("profile_id", userId)
       .maybeSingle(),
     supabase
       .from("locations")
       .select("id, owner_id, label, point, regency, district, address_note, is_primary, created_at")
-      .eq("owner_id", user.id)
+      .eq("owner_id", userId)
       .order("is_primary", { ascending: false })
       .order("created_at", { ascending: false }),
+    getAiQuotaStatus(supabase),
   ]);
 
   if (profileRes.error || locationsRes.error) {
@@ -55,14 +56,12 @@ async function ProfileContent() {
 
   const rawProfile = profileRes.data;
   const profile: UserProfile = {
-    id: user.id,
+    id: userId,
     role: rawProfile?.role ?? "buyer",
-    fullName: rawProfile?.full_name ?? user.email?.split("@")[0] ?? "Pengguna",
+    fullName: rawProfile?.full_name ?? email?.split("@")[0] ?? "Pengguna",
     farmerGroup: rawProfile?.farmer_group ?? null,
     buyerSegment: (rawProfile?.buyer_segment as BuyerSegmentId | null) ?? null,
     verificationStatus: rawProfile?.verification_status ?? "pending",
-    aiQuotaMonthly: rawProfile?.ai_quota_monthly ?? 30,
-    aiQuotaUsed: rawProfile?.ai_quota_used ?? 0,
     avatarPath: rawProfile?.avatar_path ?? null,
     createdAt: rawProfile?.created_at ?? new Date().toISOString(),
     updatedAt: rawProfile?.updated_at ?? new Date().toISOString(),
@@ -101,8 +100,9 @@ async function ProfileContent() {
 
   return (
     <ProfileSettingsClient
-      email={user.email ?? ""}
+      email={email ?? ""}
       profile={profile}
+      aiQuota={aiQuota}
       contact={contact}
       qrisPreviewUrl={qrisPreviewUrl}
       locations={locations}

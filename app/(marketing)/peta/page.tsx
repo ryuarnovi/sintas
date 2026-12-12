@@ -8,10 +8,14 @@ import { Suspense } from "react";
 import { ArrowRight } from "lucide-react";
 import { MapSkeleton } from "@/components/feedback/MapSkeleton";
 import { SellerMapExplorer } from "@/components/map/SellerMapExplorer";
-import { DEFAULT_SEMARANG_VIEWPORT_BOUNDS } from "@/constants/map";
+import { DEFAULT_JAVA_VIEWPORT_BOUNDS } from "@/constants/map";
 import { PUBLIC_ROUTES } from "@/constants/routes";
 import { parseMapSearchParams } from "@/lib/geo";
-import { fetchActiveCommodities, fetchMapSellerMarkers } from "@/lib/queries/map";
+import {
+  fetchActiveCommodities,
+  fetchActiveRegencies,
+  fetchMapSellerMarkers,
+} from "@/lib/queries/map";
 
 export const metadata: Metadata = {
   title: "Peta Penjual Sayur — SINTAS",
@@ -27,12 +31,13 @@ async function PublicMapContent({ searchParams }: PublicMapPageProps) {
   const rawParams = await searchParams;
   const filter = parseMapSearchParams(rawParams);
 
-  const [initialMarkers, commodities] = await Promise.all([
+  const [initialMarkers, commodities, regencies] = await Promise.all([
     fetchMapSellerMarkers({
-      bounds: DEFAULT_SEMARANG_VIEWPORT_BOUNDS,
+      bounds: DEFAULT_JAVA_VIEWPORT_BOUNDS,
       filter,
     }),
     fetchActiveCommodities(),
+    fetchActiveRegencies(),
   ]);
 
   return (
@@ -40,6 +45,7 @@ async function PublicMapContent({ searchParams }: PublicMapPageProps) {
       mode="public"
       initialMarkers={initialMarkers}
       commodities={commodities}
+      regencies={regencies}
     />
   );
 }
@@ -53,7 +59,7 @@ export default function PublicMapPage({ searchParams }: PublicMapPageProps) {
             <div className="inline-flex items-center gap-2.5">
               <span aria-hidden="true" className="h-[2px] w-7 bg-[#65AF3E]" />
               <span className="font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-[#014F2F]">
-                Peta Stok Publik · Semarang & Sekitarnya
+                Peta Stok Publik · Pulau Jawa & Indonesia
               </span>
             </div>
             <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-[-0.025em] text-[#072E1B]">

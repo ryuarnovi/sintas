@@ -149,7 +149,7 @@ function classifyGeminiError(error: unknown): GeminiServiceError {
     normalized.includes("too many requests")
   ) {
     return new GeminiServiceError(
-      "Layanan AI Gemini sedang mencapai batas permintaan (limit). Tunggu sekitar 1 menit lalu klik Nilai Ulang.",
+      "Layanan AI sedang mencapai batas permintaan (limit). Tunggu sekitar 1 menit lalu klik Nilai Ulang.",
       false,
     );
   }
@@ -174,7 +174,7 @@ function classifyGeminiError(error: unknown): GeminiServiceError {
     normalized.includes("overloaded")
   ) {
     return new GeminiServiceError(
-      "Server AI Gemini sedang sibuk. Silakan tunggu sebentar lalu klik Nilai Ulang.",
+      "Server AI sedang sibuk. Silakan tunggu sebentar lalu klik Nilai Ulang.",
       true,
     );
   }

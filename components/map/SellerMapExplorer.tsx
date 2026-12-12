@@ -36,8 +36,8 @@ import { MapListView } from "@/components/map/MapListView";
 import { SellerLotPopup } from "@/components/map/SellerLotPopup";
 import { GRADE_ORDER, GRADES } from "@/constants/grades";
 import {
-  DEFAULT_MAP_CENTER,
-  DEFAULT_SEMARANG_VIEWPORT_BOUNDS,
+  CENTRAL_JAVA_VIEW,
+  DEFAULT_JAVA_VIEWPORT_BOUNDS,
   DEVICE_FOCUS_ZOOM,
   INDONESIA_COORDINATE_BOUNDS,
   MAP_REFRESH_INTERVAL_MS,
@@ -68,6 +68,7 @@ export interface SellerMapExplorerProps {
   readonly mode: "public" | "authenticated";
   readonly initialMarkers: readonly MapMarkerItem<SellerMarkerMeta>[];
   readonly commodities: readonly MapCommodityOption[];
+  readonly regencies?: readonly string[];
   readonly defaultSegment?: BuyerSegmentId | null;
   readonly initialUserCoords?: GeoCoordinates | null;
   readonly headerAction?: ReactNode;
@@ -128,6 +129,7 @@ export function SellerMapExplorer({
   mode,
   initialMarkers,
   commodities,
+  regencies,
   defaultSegment = null,
   initialUserCoords = null,
   headerAction,
@@ -152,13 +154,13 @@ export function SellerMapExplorer({
     requestLocationAsync,
   } = useGeolocation(initialUserCoords);
 
-  // Minta lokasi perangkat sekali saat peta dibuka agar peta terkunci ke area terdekat.
-  useEffect(() => {
-    if (!initialUserCoords) {
-      requestLocation();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const regencyOptions = useMemo(
+    () =>
+      regencies && regencies.length > 0
+        ? regencies
+        : MAP_REGENCY_OPTIONS.map((item) => item.label),
+    [regencies],
+  );
 
   const prefersReducedMotion = useReducedMotion();
   const [markers, setMarkers] =
@@ -172,7 +174,7 @@ export function SellerMapExplorer({
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [hoveredMarkerId, setHoveredMarkerId] = useState<string | null>(null);
   const [bounds, setBounds] = useState<MapViewportBounds>(
-    DEFAULT_SEMARANG_VIEWPORT_BOUNDS,
+    DEFAULT_JAVA_VIEWPORT_BOUNDS,
   );
   const [isFetching, setIsFetching] = useState<boolean>(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
@@ -184,12 +186,15 @@ export function SellerMapExplorer({
   const [routingMarkerId, setRoutingMarkerId] = useState<string | null>(null);
 
   const debouncedBounds = useDebounce(bounds, MAP_VIEWPORT_DEBOUNCE_MS);
+  const debouncedFarmerQuery = useDebounce(farmerQuery, 300);
   const hasSkippedInitialFetchRef = useRef(false);
   const latestRequestSeqRef = useRef(0);
+  const lastAutoFocusedSearchRef = useRef<string | null>(null);
+  const pendingDynamicRegencyRef = useRef<string | null>(null);
 
-  // Lewati fetch selama viewport masih berada di dalam area yang sudah dimuat (termasuk saat zoom in/out
-  // atau geser di dalam wilayah pilihan). Jika benar-benar keluar, perluas area secara union (tidak mengecilkan
-  // cakupan sebelumnya) agar zoom in -> geser -> zoom out tidak memicu fetch berulang.
+  // Lewati fetch selama viewport masih berada di dalam area yang sudah dimuat (termasuk saat zoom in
+  // atau geser di dalam wilayah pilihan). Jika benar-benar keluar, perluas area secara aman agar
+  // zoom in -> geser -> zoom out tidak memicu fetch berulang dan tetap mencakup seluruh Indonesia.
   const handleViewportChange = useCallback((nextBounds: MapViewportBounds) => {
     setBounds((prev) => {
       const eps = 0.0005;
@@ -202,8 +207,10 @@ export function SellerMapExplorer({
         return prev;
       }
 
-      const padLng = Math.max(0.15, (nextBounds.maxLng - nextBounds.minLng) / 2);
-      const padLat = Math.max(0.15, (nextBounds.maxLat - nextBounds.minLat) / 2);
+      const spanLng = nextBounds.maxLng - nextBounds.minLng;
+      const spanLat = nextBounds.maxLat - nextBounds.minLat;
+      const padLng = Math.min(2.5, Math.max(0.25, spanLng * 0.25));
+      const padLat = Math.min(2.5, Math.max(0.25, spanLat * 0.25));
       const paddedMinLng = Math.max(INDONESIA_COORDINATE_BOUNDS.minLng, nextBounds.minLng - padLng);
       const paddedMinLat = Math.max(INDONESIA_COORDINATE_BOUNDS.minLat, nextBounds.minLat - padLat);
       const paddedMaxLng = Math.min(INDONESIA_COORDINATE_BOUNDS.maxLng, nextBounds.maxLng + padLng);
@@ -213,7 +220,7 @@ export function SellerMapExplorer({
       const unionMinLat = Math.min(prev.minLat, paddedMinLat);
       const unionMaxLng = Math.max(prev.maxLng, paddedMaxLng);
       const unionMaxLat = Math.max(prev.maxLat, paddedMaxLat);
-      const canMerge = unionMaxLng - unionMinLng <= 3 && unionMaxLat - unionMinLat <= 3;
+      const canMerge = unionMaxLng - unionMinLng <= 15 && unionMaxLat - unionMinLat <= 10;
 
       return {
         minLng: Number((canMerge ? unionMinLng : paddedMinLng).toFixed(5)),
@@ -229,12 +236,17 @@ export function SellerMapExplorer({
     latestRequestSeqRef.current = seq;
     setIsFetching(true);
 
+    const trimmedSearch = debouncedFarmerQuery.trim();
+    const isGlobalDbQuery = selectedRegency !== null || trimmedSearch.length > 0;
+
     try {
       const supabase = createBrowserSupabaseClient();
       const nextMarkers = await executeMapSellerMarkersRpc(supabase, {
-        bounds: debouncedBounds,
+        bounds: isGlobalDbQuery ? INDONESIA_COORDINATE_BOUNDS : debouncedBounds,
         filter,
         userCoords,
+        regency: selectedRegency,
+        search: trimmedSearch.length > 0 ? trimmedSearch : null,
       });
 
       if (seq !== latestRequestSeqRef.current) {
@@ -248,6 +260,63 @@ export function SellerMapExplorer({
           ? (nextMarkers.find((candidate) => candidate.id === prev.id) ?? null)
           : null,
       );
+
+      // Opsi 1: saat pencarian nama petani menghasilkan tepat 1 lokasi, otomatis flyTo ke titik tersebut.
+      if (trimmedSearch.length > 0) {
+        if (nextMarkers.length === 1) {
+          const single = nextMarkers[0];
+          const searchKey = `${trimmedSearch.toLowerCase()}::${single.id}`;
+          if (lastAutoFocusedSearchRef.current !== searchKey) {
+            lastAutoFocusedSearchRef.current = searchKey;
+            setFocusRequest((prev) => ({
+              markerId: single.id,
+              nonce: (prev?.nonce ?? 0) + 1,
+            }));
+          }
+        }
+      } else {
+        lastAutoFocusedSearchRef.current = null;
+      }
+
+      // Opsi A: untuk daerah dinamis dari DB yang belum memiliki preset koordinat, hitung bounding box dari hasil marker.
+      if (
+        selectedRegency !== null &&
+        pendingDynamicRegencyRef.current === selectedRegency
+      ) {
+        pendingDynamicRegencyRef.current = null;
+        if (nextMarkers.length === 1) {
+          const target = nextMarkers[0];
+          setRegionFocusRequest((prev) => ({
+            center: target.coordinates,
+            zoom: 12.5,
+            bounds: null,
+            nonce: (prev?.nonce ?? 0) + 1,
+          }));
+        } else if (nextMarkers.length > 1) {
+          let minLng = Infinity;
+          let maxLng = -Infinity;
+          let minLat = Infinity;
+          let maxLat = -Infinity;
+          for (const item of nextMarkers) {
+            if (item.coordinates.lng < minLng) minLng = item.coordinates.lng;
+            if (item.coordinates.lng > maxLng) maxLng = item.coordinates.lng;
+            if (item.coordinates.lat < minLat) minLat = item.coordinates.lat;
+            if (item.coordinates.lat > maxLat) maxLat = item.coordinates.lat;
+          }
+          const pad = 0.04;
+          setRegionFocusRequest((prev) => ({
+            center: { lng: (minLng + maxLng) / 2, lat: (minLat + maxLat) / 2 },
+            zoom: 11.5,
+            bounds: {
+              minLng: Math.max(INDONESIA_COORDINATE_BOUNDS.minLng, minLng - pad),
+              minLat: Math.max(INDONESIA_COORDINATE_BOUNDS.minLat, minLat - pad),
+              maxLng: Math.min(INDONESIA_COORDINATE_BOUNDS.maxLng, maxLng + pad),
+              maxLat: Math.min(INDONESIA_COORDINATE_BOUNDS.maxLat, maxLat + pad),
+            },
+            nonce: (prev?.nonce ?? 0) + 1,
+          }));
+        }
+      }
     } catch {
       if (seq === latestRequestSeqRef.current) {
         setFetchError(
@@ -259,7 +328,7 @@ export function SellerMapExplorer({
         setIsFetching(false);
       }
     }
-  }, [debouncedBounds, filter, userCoords]);
+  }, [debouncedBounds, debouncedFarmerQuery, filter, selectedRegency, userCoords]);
 
   const { status: realtimeStatus } = useRealtimeLots({
     onLotsChanged: () => {
@@ -419,10 +488,11 @@ export function SellerMapExplorer({
     setSelectedMarker(null);
 
     if (!regency) {
+      pendingDynamicRegencyRef.current = null;
       setRegionFocusRequest((prev) => ({
-        center: { lng: DEFAULT_MAP_CENTER.lng, lat: DEFAULT_MAP_CENTER.lat },
-        zoom: DEFAULT_MAP_CENTER.zoom,
-        bounds: DEFAULT_SEMARANG_VIEWPORT_BOUNDS,
+        center: CENTRAL_JAVA_VIEW.center,
+        zoom: null,
+        bounds: null,
         nonce: (prev?.nonce ?? 0) + 1,
       }));
       return;
@@ -430,42 +500,29 @@ export function SellerMapExplorer({
 
     const preset = MAP_REGENCY_OPTIONS.find((item) => item.label === regency);
     if (preset) {
+      pendingDynamicRegencyRef.current = null;
       setRegionFocusRequest((prev) => ({
         center: preset.center,
         zoom: preset.zoom,
         bounds: preset.bounds,
         nonce: (prev?.nonce ?? 0) + 1,
       }));
+      return;
     }
+
+    pendingDynamicRegencyRef.current = regency;
   }, []);
 
   const handleResetAllFilters = useCallback(() => {
     setFarmerQuery("");
+    lastAutoFocusedSearchRef.current = null;
     if (selectedRegency !== null) {
       handleSelectRegency(null);
     }
     resetFilters();
   }, [handleSelectRegency, resetFilters, selectedRegency]);
 
-  const displayedMarkers = useMemo(() => {
-    const normalizedFarmer = farmerQuery.trim().toLowerCase();
-    return markers.filter((marker) => {
-      if (selectedRegency && marker.meta.regency !== selectedRegency) {
-        return false;
-      }
-      if (normalizedFarmer.length > 0) {
-        const matchesName = marker.meta.sellerName.toLowerCase().includes(normalizedFarmer);
-        const matchesGroup =
-          marker.meta.farmerGroup?.toLowerCase().includes(normalizedFarmer) ?? false;
-        if (!matchesName && !matchesGroup) {
-          return false;
-        }
-      }
-      return true;
-    });
-  }, [farmerQuery, markers, selectedRegency]);
-
-  const totalLots = displayedMarkers.reduce((sum, item) => sum + item.meta.activeLotCount, 0);
+  const totalLots = markers.reduce((sum, item) => sum + item.meta.activeLotCount, 0);
   const activeFilterCount =
     filter.commodities.length +
     filter.grades.length +
@@ -483,7 +540,7 @@ export function SellerMapExplorer({
       className={cn(
         "flex flex-col lg:flex-row w-full bg-[#FEFEFE]",
         fullHeight
-          ? "flex-1 min-h-0 h-full lg:h-[calc(100svh-64px)]"
+          ? "flex-1 min-h-0 h-full lg:flex-none lg:h-[calc(100svh-64px)]"
           : "border border-[#C4DEC9] rounded-2xl overflow-hidden lg:h-[76svh]",
       )}
     >
@@ -509,7 +566,7 @@ export function SellerMapExplorer({
               </span>
 
               <span className="font-mono tabular-nums">
-                <strong className="text-[#072E1B]">{displayedMarkers.length}</strong> penjual ·{" "}
+                <strong className="text-[#072E1B]">{markers.length}</strong> penjual ·{" "}
                 <strong className="text-[#072E1B]">{totalLots}</strong> lot
               </span>
 
@@ -596,6 +653,7 @@ export function SellerMapExplorer({
             <MapFilterBar
               filter={filter}
               commodities={commodities}
+              regencies={regencyOptions}
               farmerQuery={farmerQuery}
               selectedRegency={selectedRegency}
               hasUserLocation={userCoords !== null}
@@ -646,7 +704,7 @@ export function SellerMapExplorer({
           )}
         >
           <MapListView
-            markers={displayedMarkers}
+            markers={markers}
             mode={mode}
             selectedMarkerId={selectedMarker?.id ?? null}
             hasActiveFilters={hasActiveFilters}
@@ -666,7 +724,7 @@ export function SellerMapExplorer({
         )}
       >
         <HarvestMapCanvas
-          markers={displayedMarkers}
+          markers={markers}
           selectedMarkerId={selectedMarker?.id ?? null}
           selectedMarker={selectedMarker}
           activeRoute={activeRoute}
@@ -674,7 +732,6 @@ export function SellerMapExplorer({
           regionFocusRequest={regionFocusRequest}
           hoveredMarkerId={hoveredMarkerId}
           userCoords={userCoords}
-          radiusKm={filter.radiusKm}
           onSelectMarker={setSelectedMarker}
           onViewportChange={handleViewportChange}
           renderSelectedPopup={(activeMarker) => (

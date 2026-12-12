@@ -12,33 +12,33 @@ import { LotCreateWizard } from "@/components/forms/LotCreateWizard";
 import { APP_ROUTES, PUBLIC_ROUTES } from "@/constants/routes";
 import { getCurrentWibDatetimeLocal } from "@/lib/format";
 import { hasCompleteFarmerPayout } from "@/lib/storage";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { getAiQuotaStatus } from "@/lib/ai/quota";
+import { getAuthContext } from "@/lib/auth/session";
 
 export const metadata: Metadata = {
   title: "Posting Lot Panen — SINTAS",
-  description: "Potret panen sayur, dapatkan Grade A–D dari Gemini AI, dan tayangkan ke peta penjual SINTAS.",
+  description: "Potret panen sayur, dapatkan Grade A–D dari AI, dan tayangkan ke peta penjual SINTAS.",
 };
 
 async function NewLotContent() {
-  const supabase = await createServerSupabaseClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const auth = await getAuthContext();
 
-  if (!user) {
+  if (!auth) {
     redirect(PUBLIC_ROUTES.LOGIN);
   }
 
-  const [profileRes, contactRes, commoditiesRes, locationsRes] = await Promise.all([
+  const { supabase, userId } = auth;
+
+  const [profileRes, contactRes, commoditiesRes, locationsRes, aiQuota] = await Promise.all([
     supabase
       .from("profiles")
-      .select("role, ai_quota_monthly, ai_quota_used")
-      .eq("id", user.id)
+      .select("role")
+      .eq("id", userId)
       .single(),
     supabase
       .from("profile_contacts")
       .select("bank_account_number, qris_image_path")
-      .eq("profile_id", user.id)
+      .eq("profile_id", userId)
       .maybeSingle(),
     supabase
       .from("commodities")
@@ -48,8 +48,9 @@ async function NewLotContent() {
     supabase
       .from("locations")
       .select("id, label, regency, district, is_primary")
-      .eq("owner_id", user.id)
+      .eq("owner_id", userId)
       .order("is_primary", { ascending: false }),
+    getAiQuotaStatus(supabase),
   ]);
 
   if (profileRes.error || commoditiesRes.error || locationsRes.error) {
@@ -120,11 +121,6 @@ async function NewLotContent() {
     );
   }
 
-  const remainingAiQuota = Math.max(
-    0,
-    (profileRes.data?.ai_quota_monthly ?? 30) - (profileRes.data?.ai_quota_used ?? 0),
-  );
-
   const commodities = (commoditiesRes.data ?? []).map((item) => ({
     id: item.id,
     slug: item.slug,
@@ -145,7 +141,7 @@ async function NewLotContent() {
     <LotCreateWizard
       commodities={commodities}
       locations={locations}
-      remainingAiQuota={remainingAiQuota}
+      aiQuota={{ dailyLimit: aiQuota.dailyLimit, remaining: aiQuota.remaining }}
       defaultHarvestedAt={defaultHarvestedAt}
     />
   );
@@ -158,14 +154,14 @@ export default function NewLotPage() {
         <div className="inline-flex items-center gap-2.5">
           <span aria-hidden="true" className="h-[2px] w-7 bg-[#65AF3E]" />
           <span className="font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-[#014F2F]">
-            Kamera In-App · Gemini AI · Peta Stok
+            Kamera In-App · AI · Peta Stok
           </span>
         </div>
         <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-[-0.025em] text-[#072E1B]">
           Posting Lot Panen Baru
         </h1>
         <p className="text-sm text-[#355242] max-w-2xl">
-          Potret sayur langsung dari kamera untuk dinilai mutu Grade A–D oleh AI Gemini, lihat
+          Potret sayur langsung dari kamera untuk dinilai mutu Grade A–D oleh AI, lihat
           rekomendasi harga, lalu tayangkan sebagai marker di peta pembeli.
         </p>
       </div>

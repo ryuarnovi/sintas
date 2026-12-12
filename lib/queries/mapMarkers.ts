@@ -20,6 +20,8 @@ export interface FetchMapMarkersParams {
   readonly bounds: MapViewportBounds;
   readonly filter: LotMapFilter;
   readonly userCoords?: GeoCoordinates | null;
+  readonly regency?: string | null;
+  readonly search?: string | null;
 }
 
 export interface FetchSellerLocationLotsParams {
@@ -106,13 +108,21 @@ export function resolveEffectiveGrades(filter: LotMapFilter): Grade[] | null {
 
 export async function executeMapSellerMarkersRpc(
   supabase: SupabaseClient<Database>,
-  { bounds, filter, userCoords = null }: FetchMapMarkersParams,
+  {
+    bounds,
+    filter,
+    userCoords = null,
+    regency = null,
+    search = null,
+  }: FetchMapMarkersParams,
 ): Promise<readonly MapMarkerItem<SellerMarkerMeta>[]> {
   if (!isValidViewportBounds(bounds)) {
     return [];
   }
 
   const effectiveGrades = resolveEffectiveGrades(filter);
+  const normalizedRegency = regency?.trim() ? regency.trim() : null;
+  const normalizedSearch = search?.trim() ? search.trim() : null;
 
   const { data, error } = await supabase.rpc("get_map_seller_markers", {
     p_min_lng: bounds.minLng,
@@ -126,6 +136,8 @@ export async function executeMapSellerMarkersRpc(
     p_grades: effectiveGrades,
     p_min_price: filter.minPrice,
     p_max_price: filter.maxPrice,
+    p_regency: normalizedRegency,
+    p_search: normalizedSearch,
   });
 
   if (error) {

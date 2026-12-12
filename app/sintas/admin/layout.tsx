@@ -7,23 +7,16 @@ import { Suspense, type ReactNode } from "react";
 import { AdminSubNav } from "@/components/common/AdminSubNav";
 import { AppPageSkeleton } from "@/components/feedback/PageSkeletons";
 import { APP_ROUTES, PUBLIC_ROUTES } from "@/constants/routes";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { getAuthContext } from "@/lib/auth/session";
 
 async function AdminRoleGuard({ children }: { readonly children: ReactNode }) {
-  const supabase = await createServerSupabaseClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const auth = await getAuthContext();
 
-  if (!user) {
+  if (!auth) {
     redirect(`${PUBLIC_ROUTES.LOGIN}?next=${encodeURIComponent(APP_ROUTES.ADMIN)}`);
   }
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("role")
-    .eq("id", user.id)
-    .maybeSingle();
+  const { profile } = auth;
 
   if (profile?.role !== "admin") {
     redirect(APP_ROUTES.MAP);

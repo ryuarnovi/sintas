@@ -56,7 +56,7 @@ async function ReferencePricesContent() {
         </h1>
         <p className="text-xs sm:text-sm text-[#355242]">
           Setiap pembaruan harga acuan langsung dipakai saat petani menilai mutu lot baru dengan
-          AI Gemini.
+          AI.
         </p>
       </header>
 

@@ -13,6 +13,48 @@ export type Json =
 export interface Database {
   public: {
     Tables: {
+      ai_plan_subscriptions: {
+        Row: {
+          id: string;
+          profile_id: string;
+          plan: "starter" | "pro" | "business";
+          amount: number;
+          daily_limit: number;
+          status: Database["public"]["Enums"]["payment_status"];
+          provider: string;
+          external_reference: string;
+          payment_url: string | null;
+          period_start: string | null;
+          period_end: string | null;
+          paid_at: string | null;
+          raw_webhook_payload: Json | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          profile_id: string;
+          plan: "starter" | "pro" | "business";
+          amount: number;
+          daily_limit: number;
+          status?: Database["public"]["Enums"]["payment_status"];
+          provider: string;
+          external_reference: string;
+          payment_url?: string | null;
+          period_start?: string | null;
+          period_end?: string | null;
+          paid_at?: string | null;
+          raw_webhook_payload?: Json | null;
+          created_at?: string;
+        };
+        Update: {
+          status?: Database["public"]["Enums"]["payment_status"];
+          period_start?: string | null;
+          period_end?: string | null;
+          paid_at?: string | null;
+          raw_webhook_payload?: Json | null;
+        };
+        Relationships: [];
+      };
       admin_audit_logs: {
         Row: {
           action: string;
@@ -636,6 +678,8 @@ export interface Database {
         Row: {
           ai_quota_monthly: number;
           ai_quota_used: number;
+          ai_daily_used: number;
+          ai_daily_date: string | null;
           avatar_path: string | null;
           buyer_segment: string | null;
           created_at: string;
@@ -649,6 +693,8 @@ export interface Database {
         Insert: {
           ai_quota_monthly?: number;
           ai_quota_used?: number;
+          ai_daily_used?: number;
+          ai_daily_date?: string | null;
           avatar_path?: string | null;
           buyer_segment?: string | null;
           created_at?: string;
@@ -662,6 +708,8 @@ export interface Database {
         Update: {
           ai_quota_monthly?: number;
           ai_quota_used?: number;
+          ai_daily_used?: number;
+          ai_daily_date?: string | null;
           avatar_path?: string | null;
           buyer_segment?: string | null;
           created_at?: string;
@@ -727,6 +775,17 @@ export interface Database {
       [_ in never]: never;
     };
     Functions: {
+      get_ai_quota_status: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          daily_limit: number;
+          used_today: number;
+          active_plan: "starter" | "pro" | "business" | null;
+          plan_ends_at: string | null;
+        }[];
+      };
+      consume_ai_quota: { Args: Record<PropertyKey, never>; Returns: number };
+      refund_ai_quota: { Args: { p_profile_id: string }; Returns: undefined };
       get_map_seller_markers: {
         Args: {
           p_min_lng: number;
@@ -740,6 +799,8 @@ export interface Database {
           p_grades?: Database["public"]["Enums"]["grade_level"][] | null;
           p_min_price?: number | null;
           p_max_price?: number | null;
+          p_regency?: string | null;
+          p_search?: string | null;
         };
         Returns: {
           location_id: string;

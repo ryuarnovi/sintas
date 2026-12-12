@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { AppShellBottomNav, AppShellNav } from "@/components/common/AppShellNav";
 import { PUBLIC_ROUTES } from "@/constants/routes";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { getAuthContext } from "@/lib/auth/session";
 
 function AppShellSkeleton() {
   return (
@@ -25,22 +25,15 @@ async function AuthenticatedAppShell({
 }: Readonly<{
   children: ReactNode;
 }>) {
-  const supabase = await createServerSupabaseClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const auth = await getAuthContext();
 
-  if (!user) {
+  if (!auth) {
     redirect(PUBLIC_ROUTES.LOGIN);
   }
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("full_name, role, verification_status")
-    .eq("id", user.id)
-    .maybeSingle();
+  const { profile, email } = auth;
 
-  const fullName = profile?.full_name || user.email?.split("@")[0] || "Pengguna";
+  const fullName = profile?.full_name || email?.split("@")[0] || "Pengguna";
   const role = profile?.role ?? "buyer";
   const verificationStatus = profile?.verification_status ?? "pending";
 
@@ -48,7 +41,7 @@ async function AuthenticatedAppShell({
     <div className="h-dvh overflow-hidden flex flex-col md:h-auto md:min-h-screen md:overflow-visible bg-[#FEFEFE] text-[#072E1B]">
       <AppShellNav
         fullName={fullName}
-        email={user.email ?? null}
+        email={email}
         role={role}
         verificationStatus={verificationStatus}
       />

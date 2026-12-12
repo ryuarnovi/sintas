@@ -28,8 +28,46 @@ export const MAP_STYLE: StyleSpecification = {
       type: "fill",
       source: "openmaptiles",
       "source-layer": "water",
+      filter: [
+        "all",
+        ["match", ["geometry-type"], ["MultiPolygon", "Polygon"], true, false],
+        ["!=", ["get", "brunnel"], "tunnel"],
+      ],
       paint: {
         "fill-color": "#CFE2EE",
+      },
+    },
+    {
+      id: "boundary-province",
+      type: "line",
+      source: "openmaptiles",
+      "source-layer": "boundary",
+      filter: [
+        "all",
+        ["==", ["get", "admin_level"], 4],
+        ["!=", ["get", "maritime"], 1],
+        ["!=", ["get", "disputed"], 1],
+      ],
+      paint: {
+        "line-color": "#B8CEBF",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0.7, 9, 1.3],
+        "line-dasharray": [3, 2],
+      },
+    },
+    {
+      id: "boundary-country",
+      type: "line",
+      source: "openmaptiles",
+      "source-layer": "boundary",
+      filter: [
+        "all",
+        ["==", ["get", "admin_level"], 2],
+        ["!=", ["get", "maritime"], 1],
+        ["!=", ["get", "disputed"], 1],
+      ],
+      paint: {
+        "line-color": "#8BA997",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 4, 1.1, 8, 1.8],
       },
     },
     {
@@ -148,26 +186,28 @@ export const MAP_STYLE: StyleSpecification = {
       filter: [
         "in",
         ["get", "class"],
-        ["literal", ["city", "town", "village", "suburb", "neighbourhood"]],
+        ["literal", ["state", "province", "island", "city", "town", "village", "suburb", "neighbourhood"]],
       ],
       layout: {
         "text-field": ["get", "name"],
         "text-font": [
           "match",
           ["get", "class"],
-          ["city", "town"],
+          ["state", "province", "island", "city", "town"],
           ["literal", ["Noto Sans Bold"]],
           ["literal", ["Noto Sans Regular"]],
         ],
         "text-size": [
           "match",
           ["get", "class"],
+          ["state", "province", "island"],
+          13,
           "city",
-          14,
+          13.5,
           "town",
-          12.5,
+          12,
           "suburb",
-          11.5,
+          11,
           10.5,
         ],
         "text-padding": 6,
@@ -176,6 +216,8 @@ export const MAP_STYLE: StyleSpecification = {
         "text-color": [
           "match",
           ["get", "class"],
+          ["state", "province", "island"],
+          "#2C5640",
           ["city", "town"],
           "#1B3B2B",
           "#4A6557",
@@ -187,54 +229,69 @@ export const MAP_STYLE: StyleSpecification = {
   ],
 };
 
+// Tampilan awal peta terpusat di Pulau Jawa (dari Banten/Jakarta hingga Surabaya/Banyuwangi).
 export const DEFAULT_MAP_CENTER = {
-  lng: 110.38,
-  lat: -7.16,
-  zoom: 11,
+  lng: 110.0,
+  lat: -7.25,
+  zoom: 6.6,
 } as const satisfies GeoCoordinates & { readonly zoom: number };
 
+// View awal peta interaktif: daratan tengah Jawa Tengah. Zoom dihitung dari tinggi kanvas agar
+// rentang lintang yang terlihat tetap ~latSpan derajat, sehingga laut utara/selatan hampir tidak tampak.
+export const CENTRAL_JAVA_VIEW = {
+  center: { lng: 110.3, lat: -7.4 },
+  latSpan: 0.9,
+  minZoom: 8.2,
+  maxZoom: 10,
+} as const;
+
+// Zoom minimum adaptif terhadap batas Indonesia (tanpa masuk peta dunia).
 export const MAP_ZOOM_LIMITS = {
-  min: 7,
-  max: 16,
+  min: 3.8,
+  max: 17,
 } as const;
 
 export const MAP_CLUSTER_CONFIG = {
-  clusterMaxZoom: 13,
+  clusterMaxZoom: 12,
   clusterRadius: 48,
 } as const;
 
-export const MAP_VIEWPORT_DEBOUNCE_MS = 450 as const;
+export const MAP_VIEWPORT_DEBOUNCE_MS = 350 as const;
 
 // Interval polling ulang titik penjual & lot petani (cadangan bila realtime terputus/terlewat).
 export const MAP_REFRESH_INTERVAL_MS = 60_000 as const;
 
 export const FRESH_LOT_HIGHLIGHT_HOURS = 6 as const;
 
+// Batas statis seluruh wilayah Indonesia (dengan margin tipis agar pulau terluar tidak terpotong).
 export const INDONESIA_COORDINATE_BOUNDS = {
-  minLng: 95,
-  maxLng: 141,
-  minLat: -11,
-  maxLat: 6,
+  minLng: 94.5,
+  maxLng: 141.5,
+  minLat: -11.5,
+  maxLat: 6.5,
 } as const satisfies MapViewportBounds;
 
-// Batas koridor daratan Semarang Raya (berhenti tepat di garis pantai -6.95 agar tidak bisa masuk ke Laut Jawa kosong).
-export const DEFAULT_SEMARANG_VIEWPORT_BOUNDS = {
-  minLng: 110.05,
-  minLat: -7.48,
-  maxLng: 110.68,
-  maxLat: -6.95,
+// Batas kamera: rapat ke wilayah Indonesia agar zoom out / geser tidak sampai ke luar negeri.
+export const INDONESIA_MAP_MAX_BOUNDS: readonly [
+  readonly [number, number],
+  readonly [number, number],
+] = [
+  [94.0, -11.6],
+  [141.8, 6.6],
+] as const;
+
+// Viewport awal Pulau Jawa untuk SSR initial fetch di /peta & /sintas/peta.
+export const DEFAULT_JAVA_VIEWPORT_BOUNDS = {
+  minLng: 105.0,
+  minLat: -8.9,
+  maxLng: 114.8,
+  maxLat: -5.7,
 } as const satisfies MapViewportBounds;
 
 export const MAP_RADIUS_KM_OPTIONS = [5, 10, 25, 50, 100] as const;
 
-// Setengah lebar kotak kunci peta di sekitar lokasi perangkat (~0.9° ≈ 100 km, sama dengan radius filter terbesar).
-export const DEVICE_LOCK_HALF_SPAN_DEG = 0.9 as const;
-
-// Kotak kunci saat filter radius aktif = radius x margin ini (menampung rasio layar s.d. ~1.6).
-export const RADIUS_LOCK_MARGIN = 1.6 as const;
-
-// Zoom saat terpusat ke lokasi perangkat: jalan, bangunan, dan nama desa mulai tampil di ~13.
-export const DEVICE_FOCUS_ZOOM = 13 as const;
+// Zoom saat pengguna memfokuskan kamera ke lokasi perangkat atau hasil pencarian tunggal.
+export const DEVICE_FOCUS_ZOOM = 12.5 as const;
 
 export interface RegencyViewportPreset {
   readonly label: string;

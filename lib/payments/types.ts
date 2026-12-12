@@ -12,6 +12,8 @@ export interface CheckoutSessionInput {
   readonly amount: number;
   readonly buyerName: string;
   readonly buyerEmail: string;
+  readonly itemName?: string;
+  readonly finishUrl?: string;
 }
 
 export interface CheckoutSessionOutput {

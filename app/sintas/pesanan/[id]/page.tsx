@@ -12,7 +12,7 @@ import { AppPageSkeleton } from "@/components/feedback/PageSkeletons";
 import { APP_ROUTES, PUBLIC_ROUTES } from "@/constants/routes";
 import { BUYER_SEGMENT_MAP } from "@/constants/segments";
 import { fetchOrderDetailForViewer } from "@/lib/queries/orders";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { getAuthContext } from "@/lib/auth/session";
 import type { BuyerSegmentId } from "@/types/domain";
 
 export const metadata: Metadata = {
@@ -31,20 +31,13 @@ function isBuyerSegmentId(value: string | null): value is BuyerSegmentId {
 
 async function OrderDetailContent({ params }: OrderDetailPageProps) {
   const { id } = await params;
-  const supabase = await createServerSupabaseClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const auth = await getAuthContext();
 
-  if (!user) {
+  if (!auth) {
     redirect(`${PUBLIC_ROUTES.LOGIN}?next=${encodeURIComponent(APP_ROUTES.ORDER_DETAIL(id))}`);
   }
 
-  const { data: viewerProfile } = await supabase
-    .from("profiles")
-    .select("id, role, buyer_segment")
-    .eq("id", user.id)
-    .single();
+  const { userId, profile: viewerProfile } = auth;
 
   if (!viewerProfile) {
     redirect(PUBLIC_ROUTES.LOGIN);
@@ -55,7 +48,7 @@ async function OrderDetailContent({ params }: OrderDetailPageProps) {
     : null;
 
   const order = await fetchOrderDetailForViewer(id, {
-    userId: user.id,
+    userId,
     viewerRole: viewerProfile.role,
     viewerBuyerSegment,
   });

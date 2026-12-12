@@ -438,7 +438,7 @@ export function InspectionForm({
 
         <p className="text-[11px] text-[#567564]">
           Foto dikompresi otomatis di perangkat Anda dan disimpan privat untuk audit penyelesaian
-          transaksi serta kalibrasi akurasi AI Gemini.
+          transaksi serta kalibrasi akurasi AI.
         </p>
       </div>
 

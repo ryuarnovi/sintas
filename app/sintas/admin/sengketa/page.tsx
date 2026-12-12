@@ -355,7 +355,7 @@ async function AdminDisputesContent() {
           <EmptyState
             icon={Package}
             size="sm"
-            title="Belum ada riwayat penilaian AI Gemini"
+            title="Belum ada riwayat penilaian AI"
             description="Catatan penilaian AI dan kontrol koreksi grade akan muncul setelah petani memposting lot."
           />
         ) : (

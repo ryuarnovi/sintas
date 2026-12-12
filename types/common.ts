@@ -21,6 +21,7 @@ export type ActionErrorCode =
   | "NOT_FOUND"
   | "CONFLICT"
   | "AI_ERROR"
+  | "QUOTA_EXCEEDED"
   | "INTERNAL_ERROR";
 
 export interface ActionError {

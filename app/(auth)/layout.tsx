@@ -56,7 +56,7 @@ export default function AuthLayout({
           <div className="inline-flex items-center gap-3">
             <span aria-hidden="true" className="h-[2px] w-7 bg-[#65AF3E]" />
             <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#D6EBD9]">
-              Peta Penjual · AI Gemini · Grade A–D
+              Peta Penjual · AI · Grade A–D
             </span>
           </div>
 

@@ -45,6 +45,7 @@ async function AdminDashboardContent() {
     pendingUsersRes,
     publishedLotsRes,
     inspectionsRes,
+    acceptedInspectionsRes,
     acceptedOrdersRes,
     rejectedOrdersRes,
     auditLogsRes,
@@ -66,7 +67,11 @@ async function AdminDashboardContent() {
       .select("id", { count: "exact", head: true })
       .eq("status", "published")
       .gt("available_weight_kg", 0),
-    adminClient.from("inspections").select("decision"),
+    adminClient.from("inspections").select("id", { count: "exact", head: true }),
+    adminClient
+      .from("inspections")
+      .select("id", { count: "exact", head: true })
+      .eq("decision", "accepted"),
     adminClient
       .from("orders")
       .select("quantity_kg")
@@ -88,6 +93,7 @@ async function AdminDashboardContent() {
     pendingUsersRes.error ||
     publishedLotsRes.error ||
     inspectionsRes.error ||
+    acceptedInspectionsRes.error ||
     acceptedOrdersRes.error ||
     rejectedOrdersRes.error
   ) {
@@ -100,10 +106,10 @@ async function AdminDashboardContent() {
   const publishedLotsCount = publishedLotsRes.count ?? 0;
   const rejectedOrderCount = rejectedOrdersRes.count ?? 0;
 
-  const inspections = inspectionsRes.data ?? [];
-  const acceptedInspections = inspections.filter((row) => row.decision === "accepted").length;
+  const inspectionCount = inspectionsRes.count ?? 0;
+  const acceptedInspections = acceptedInspectionsRes.count ?? 0;
   const gradeMatchRate =
-    inspections.length > 0 ? Math.round((acceptedInspections / inspections.length) * 100) : null;
+    inspectionCount > 0 ? Math.round((acceptedInspections / inspectionCount) * 100) : null;
 
   const rescuedKg = (acceptedOrdersRes.data ?? []).reduce(
     (sum, row) => sum + Number(row.quantity_kg ?? 0),
@@ -171,8 +177,8 @@ async function AdminDashboardContent() {
           label="Rasio Diterima Sesuai Grade"
           value={gradeMatchRate !== null ? `${gradeMatchRate}%` : "Belum ada"}
           hint={
-            inspections.length > 0
-              ? `${acceptedInspections} diterima dari ${inspections.length} inspeksi pembeli`
+            inspectionCount > 0
+              ? `${acceptedInspections} diterima dari ${inspectionCount} inspeksi pembeli`
               : "Menunggu inspeksi serah terima pertama"
           }
           icon={ClipboardCheck}

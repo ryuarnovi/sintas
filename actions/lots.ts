@@ -4,10 +4,11 @@
 
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { DUPLICATE_PHOTO_WINDOW_DAYS, MAX_LOT_PHOTO_BYTES } from "@/constants/ai";
 import { STORAGE_SHELF_LIFE_MULTIPLIER } from "@/constants/pricing";
 import { APP_ROUTES, PUBLIC_ROUTES } from "@/constants/routes";
+import { getAiQuotaStatus } from "@/lib/ai/quota";
 import { buildGradePriceLadder } from "@/lib/pricing";
 import { hasCompleteFarmerPayout } from "@/lib/storage";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
@@ -111,6 +112,15 @@ export async function createDraftLot(
     return {
       ok: false,
       error: { code: "UNAUTHORIZED", message: "Silakan masuk terlebih dahulu." },
+    };
+  }
+
+  // Tanpa kuota AI, draf tidak dibuat dan foto tidak diunggah.
+  const { remaining } = await getAiQuotaStatus(supabase);
+  if (remaining <= 0) {
+    return {
+      ok: false,
+      error: { code: "QUOTA_EXCEEDED", message: "Kuota penilaian AI hari ini sudah habis." },
     };
   }
 
@@ -369,6 +379,7 @@ export async function publishLot(
     };
   }
 
+  updateTag("map-regencies");
   revalidatePath(PUBLIC_ROUTES.PUBLIC_MAP);
   revalidatePath(APP_ROUTES.MAP);
   revalidatePath(APP_ROUTES.MY_LOTS);
@@ -465,6 +476,7 @@ export async function downgradeAndRepublishLot(
     };
   }
 
+  updateTag("map-regencies");
   revalidatePath(PUBLIC_ROUTES.PUBLIC_MAP);
   revalidatePath(APP_ROUTES.MAP);
   revalidatePath(APP_ROUTES.MY_LOTS);
@@ -499,6 +511,7 @@ export async function archiveLot(
     };
   }
 
+  updateTag("map-regencies");
   revalidatePath(PUBLIC_ROUTES.PUBLIC_MAP);
   revalidatePath(APP_ROUTES.MAP);
   revalidatePath(APP_ROUTES.MY_LOTS);
@@ -600,6 +613,7 @@ export async function updatePublishedLot(
     };
   }
 
+  updateTag("map-regencies");
   revalidatePath(PUBLIC_ROUTES.PUBLIC_MAP);
   revalidatePath(APP_ROUTES.MAP);
   revalidatePath(APP_ROUTES.MY_LOTS);

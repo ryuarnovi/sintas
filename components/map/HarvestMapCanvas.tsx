@@ -19,7 +19,7 @@ export interface HarvestMapCanvasProps extends HarvestMapInnerProps, WithClassNa
 
 export function HarvestMapCanvas({ className, ...props }: HarvestMapCanvasProps) {
   return (
-    <div className={cn("relative w-full h-full overflow-hidden", className)}>
+    <div className={cn("absolute inset-0 overflow-hidden", className)}>
       <HarvestMapInner {...props} />
     </div>
   );

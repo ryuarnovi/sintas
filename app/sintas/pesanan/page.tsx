@@ -8,14 +8,21 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { ClipboardList, Map as MapIcon, PlusCircle } from "lucide-react";
 import { OrderListRow } from "@/components/common/OrderListRow";
+import { PageNavigation } from "@/components/common/PageNavigation";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { AppPageSkeleton } from "@/components/feedback/PageSkeletons";
 import { APP_ROUTES, PUBLIC_ROUTES } from "@/constants/routes";
 import { BUYER_SEGMENT_MAP } from "@/constants/segments";
-import { fetchOrdersForViewer } from "@/lib/queries/orders";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
+import {
+  fetchOrdersPage,
+  fetchOrdersSummary,
+  ORDERS_PAGE_SIZE,
+  type OrdersTab,
+} from "@/lib/queries/orders";
+import { getAuthContext } from "@/lib/auth/session";
+import { parsePageParam } from "@/lib/pagination";
 import { cn } from "@/lib/utils";
-import type { BuyerSegmentId, OrderStatus } from "@/types/domain";
+import type { BuyerSegmentId } from "@/types/domain";
 
 export const metadata: Metadata = {
   title: "Pesanan — SINTAS",
@@ -23,20 +30,9 @@ export const metadata: Metadata = {
     "Pantau daftar pesanan panen sayur Anda dan buka detail pesanan untuk konfirmasi foto terbaru, pembayaran, serta inspeksi serah terima.",
 };
 
-type OrdersTab = "aktif" | "riwayat" | "semua";
-
 interface OrdersPageProps {
   readonly searchParams: Promise<Readonly<Record<string, string | string[] | undefined>>>;
 }
-
-const ACTIVE_STATUSES = new Set<OrderStatus>([
-  "pending_farmer",
-  "awaiting_buyer_photo_confirm",
-  "pending_payment",
-  "paid",
-]);
-
-const HISTORY_STATUSES = new Set<OrderStatus>(["accepted", "rejected", "cancelled"]);
 
 function resolveTab(raw: string | string[] | undefined): OrdersTab {
   const value = Array.isArray(raw) ? raw[0] : raw;
@@ -46,6 +42,14 @@ function resolveTab(raw: string | string[] | undefined): OrdersTab {
   return "aktif";
 }
 
+function ordersHref(tab: OrdersTab, page: number): string {
+  const params = new URLSearchParams();
+  if (tab !== "aktif") params.set("tab", tab);
+  if (page > 1) params.set("page", String(page));
+  const query = params.toString();
+  return query ? `${APP_ROUTES.ORDERS}?${query}` : APP_ROUTES.ORDERS;
+}
+
 function isBuyerSegmentId(value: string | null): value is BuyerSegmentId {
   return value !== null && value in BUYER_SEGMENT_MAP;
 }
@@ -53,21 +57,15 @@ function isBuyerSegmentId(value: string | null): value is BuyerSegmentId {
 async function OrdersListContent({ searchParams }: OrdersPageProps) {
   const resolvedSearchParams = await searchParams;
   const activeTab = resolveTab(resolvedSearchParams.tab);
+  const page = parsePageParam(resolvedSearchParams.page);
 
-  const supabase = await createServerSupabaseClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const auth = await getAuthContext();
 
-  if (!user) {
+  if (!auth) {
     redirect(`${PUBLIC_ROUTES.LOGIN}?next=${encodeURIComponent(APP_ROUTES.ORDERS)}`);
   }
 
-  const { data: viewerProfile } = await supabase
-    .from("profiles")
-    .select("id, role, buyer_segment")
-    .eq("id", user.id)
-    .single();
+  const { userId, profile: viewerProfile } = auth;
 
   if (!viewerProfile) {
     redirect(PUBLIC_ROUTES.LOGIN);
@@ -78,37 +76,29 @@ async function OrdersListContent({ searchParams }: OrdersPageProps) {
     ? viewerProfile.buyer_segment
     : null;
 
-  const allOrders = await fetchOrdersForViewer({
-    userId: user.id,
-    viewerRole,
-    viewerBuyerSegment,
-  });
+  const viewer = { userId, viewerRole, viewerBuyerSegment };
+  const [{ activeCount, historyCount, actionNeededCount }, visibleOrders] = await Promise.all([
+    fetchOrdersSummary(viewer),
+    fetchOrdersPage(viewer, activeTab, page),
+  ]);
 
-  const activeOrders = allOrders.filter((item) => ACTIVE_STATUSES.has(item.status));
-  const historyOrders = allOrders.filter((item) => HISTORY_STATUSES.has(item.status));
-  const visibleOrders =
+  const totalForTab =
     activeTab === "aktif"
-      ? activeOrders
+      ? activeCount
       : activeTab === "riwayat"
-        ? historyOrders
-        : allOrders;
+        ? historyCount
+        : activeCount + historyCount;
+  const totalPages = Math.max(1, Math.ceil(totalForTab / ORDERS_PAGE_SIZE));
 
-  const actionNeededCount = activeOrders.filter(
-    (item) =>
-      (item.isFarmer &&
-        (item.status === "pending_farmer" ||
-          (item.status === "pending_payment" && item.paymentProof?.status === "pending"))) ||
-      (item.isBuyer &&
-        (item.status === "awaiting_buyer_photo_confirm" ||
-          (item.status === "pending_payment" && item.paymentProof?.status !== "pending") ||
-          item.status === "paid")),
-  ).length;
+  if (page > totalPages) {
+    redirect(ordersHref(activeTab, totalPages));
+  }
 
   const tabs: readonly { readonly id: OrdersTab; readonly label: string; readonly count: number }[] =
     [
-      { id: "aktif", label: "Aktif", count: activeOrders.length },
-      { id: "riwayat", label: "Riwayat", count: historyOrders.length },
-      { id: "semua", label: "Semua", count: allOrders.length },
+      { id: "aktif", label: "Aktif", count: activeCount },
+      { id: "riwayat", label: "Riwayat", count: historyCount },
+      { id: "semua", label: "Semua", count: activeCount + historyCount },
     ];
 
   return (
@@ -135,7 +125,7 @@ async function OrdersListContent({ searchParams }: OrdersPageProps) {
           <div className="flex items-center gap-5 border-r border-[#FEFEFE]/15 pr-5">
             <div>
               <p className="text-[11px] text-[#D6EBD9]/80">Aktif</p>
-              <p className="font-mono text-xl font-bold tabular-nums">{activeOrders.length}</p>
+              <p className="font-mono text-xl font-bold tabular-nums">{activeCount}</p>
             </div>
             <div>
               <p className="text-[11px] text-[#D6EBD9]/80">Perlu Aksi</p>
@@ -145,7 +135,7 @@ async function OrdersListContent({ searchParams }: OrdersPageProps) {
             </div>
             <div>
               <p className="text-[11px] text-[#D6EBD9]/80">Riwayat</p>
-              <p className="font-mono text-xl font-bold tabular-nums">{historyOrders.length}</p>
+              <p className="font-mono text-xl font-bold tabular-nums">{historyCount}</p>
             </div>
           </div>
 
@@ -176,7 +166,7 @@ async function OrdersListContent({ searchParams }: OrdersPageProps) {
           return (
             <Link
               key={tab.id}
-              href={tab.id === "aktif" ? APP_ROUTES.ORDERS : `${APP_ROUTES.ORDERS}?tab=${tab.id}`}
+              href={ordersHref(tab.id, 1)}
               className={cn(
                 "inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors",
                 isSelected
@@ -230,6 +220,13 @@ async function OrdersListContent({ searchParams }: OrdersPageProps) {
           ))}
         </div>
       )}
+
+      <PageNavigation
+        label="Halaman pesanan"
+        page={page}
+        totalPages={totalPages}
+        hrefForPage={(target) => ordersHref(activeTab, target)}
+      />
     </div>
   );
 }

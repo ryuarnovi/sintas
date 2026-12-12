@@ -21,6 +21,7 @@ export const APP_ROUTES = {
   ORDERS: "/sintas/pesanan",
   ORDER_DETAIL: (orderId: string): `/sintas/pesanan/${string}` => `/sintas/pesanan/${orderId}`,
   PROFILE: "/sintas/profil",
+  AI_PLANS: "/sintas/paket-ai",
   ADMIN: "/sintas/admin",
   ADMIN_VERIFICATION: "/sintas/admin/verifikasi",
   ADMIN_DISPUTES: "/sintas/admin/sengketa",

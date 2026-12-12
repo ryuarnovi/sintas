@@ -70,8 +70,6 @@ export interface UserProfile {
   readonly farmerGroup: string | null;
   readonly buyerSegment: BuyerSegmentId | null;
   readonly verificationStatus: VerificationStatus;
-  readonly aiQuotaMonthly: number;
-  readonly aiQuotaUsed: number;
   readonly avatarPath: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;

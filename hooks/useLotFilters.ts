@@ -53,10 +53,14 @@ export function useLotFilters(defaultSegment: BuyerSegmentId | null = null): Use
   const commitFilter = useCallback(
     (next: LotMapFilter) => {
       const nextParams = serializeMapFilterToSearchParams(next);
+      // Tandai "semua pembeli" secara eksplisit; tanpa ini segmen default profil terpasang lagi.
+      if (defaultSegment !== null && next.segment === null && next.grades.length === 0) {
+        nextParams.set("segment", "all");
+      }
       const qs = nextParams.toString();
       router.replace(qs.length > 0 ? `${pathname}?${qs}` : pathname, { scroll: false });
     },
-    [pathname, router],
+    [defaultSegment, pathname, router],
   );
 
   const toggleCommodity = useCallback(

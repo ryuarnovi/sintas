@@ -97,7 +97,7 @@ export async function gradeLotWithGemini(
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("role, ai_quota_monthly, ai_quota_used")
+    .select("role")
     .eq("id", user.id)
     .single();
 
@@ -105,16 +105,6 @@ export async function gradeLotWithGemini(
     return {
       ok: false,
       error: { code: "FORBIDDEN", message: "Hanya akun petani yang dapat menjalankan grading AI." },
-    };
-  }
-
-  if (profile.ai_quota_used >= profile.ai_quota_monthly) {
-    return {
-      ok: false,
-      error: {
-        code: "FORBIDDEN",
-        message: "Kuota penilaian AI gratis Anda bulan ini sudah habis. Hubungi admin Nirsisa.",
-      },
     };
   }
 
@@ -185,6 +175,21 @@ export async function gradeLotWithGemini(
     (Date.now() - new Date(lot.harvested_at).getTime()) / (1000 * 60 * 60),
   );
 
+  // Kuota dipakai sebelum memanggil AI (atomik), dikembalikan bila layanan AI gagal.
+  const { data: quotaLeft, error: quotaError } = await supabase.rpc("consume_ai_quota");
+  if (quotaError) {
+    return {
+      ok: false,
+      error: { code: "INTERNAL_ERROR", message: "Kuota AI belum bisa diperiksa. Coba lagi." },
+    };
+  }
+  if (quotaLeft < 0) {
+    return {
+      ok: false,
+      error: { code: "QUOTA_EXCEEDED", message: "Kuota penilaian AI hari ini sudah habis." },
+    };
+  }
+
   let evaluated: Awaited<ReturnType<typeof evaluateHarvestPhotoWithGemini>>;
   try {
     evaluated = await evaluateHarvestPhotoWithGemini({
@@ -202,6 +207,7 @@ export async function gradeLotWithGemini(
           : null,
     });
   } catch (error: unknown) {
+    await createAdminSupabaseClient().rpc("refund_ai_quota", { p_profile_id: user.id });
     return {
       ok: false,
       error: {
@@ -209,7 +215,7 @@ export async function gradeLotWithGemini(
         message:
           error instanceof Error
             ? `${error.message} Draf lot tetap tersimpan, silakan klik Nilai Ulang.`
-            : "Gagal menghubungi layanan AI Gemini. Silakan coba lagi.",
+            : "Gagal menghubungi layanan AI. Silakan coba lagi.",
       },
     };
   }
@@ -297,13 +303,6 @@ export async function gradeLotWithGemini(
     })
     .eq("id", lot.id)
     .eq("farmer_id", user.id);
-
-  // Gunakan admin client karena trigger RLS melindungi kolom ai_quota_used dari mutasi langsung user non-admin.
-  const adminClient = createAdminSupabaseClient();
-  await adminClient
-    .from("profiles")
-    .update({ ai_quota_used: profile.ai_quota_used + 1 })
-    .eq("id", user.id);
 
   revalidatePath(APP_ROUTES.MY_LOTS);
   revalidatePath(APP_ROUTES.PROFILE);

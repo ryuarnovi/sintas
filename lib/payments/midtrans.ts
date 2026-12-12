@@ -68,6 +68,14 @@ export const midtransProvider: PaymentProvider = {
           first_name: input.buyerName,
           email: input.buyerEmail,
         },
+        ...(input.itemName
+          ? {
+              item_details: [
+                { id: input.orderCode, price: input.amount, quantity: 1, name: input.itemName },
+              ],
+            }
+          : {}),
+        ...(input.finishUrl ? { callbacks: { finish: input.finishUrl } } : {}),
       }),
     });
 

@@ -10,7 +10,7 @@ export const FAQ_ITEMS: readonly FaqItem[] = [
     category: "umum",
     question: "Siapa yang membayar, dan bagaimana sistem langganannya?",
     answer:
-      "Petani dan kelompok tani memposting lot panen secara gratis dengan kuota penilaian AI bulanan, karena merekalah sisi pasokan. Pembeli (dapur MBG, katering, restoran, pengolah, dan koperasi) berlangganan paket sesuai kebutuhan, ditambah biaya layanan kecil per transaksi. Rincian paket diumumkan saat layanan dibuka.",
+      "Petani dan kelompok tani memposting lot panen secara gratis dengan 5 penilaian AI gratis per hari (bisa ditambah lewat paket Starter, Pro, atau Business), karena merekalah sisi pasokan. Pembeli (dapur MBG, katering, restoran, pengolah, dan koperasi) berlangganan paket sesuai kebutuhan, ditambah biaya layanan kecil per transaksi. Rincian paket diumumkan saat layanan dibuka.",
   },
   {
     id: "faq-akurasi-ai",
